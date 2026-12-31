@@ -96,7 +96,7 @@ def dashboard(request: Request):
 <section class="grid"><article class="card"><span>خدمة FreeRADIUS</span><strong>{freeradius}</strong></article>
 <article class="card"><span>قاعدة بيانات MariaDB</span><strong>{mariadb}</strong></article>
 <article class="card"><span>حالة لوحة التحكم</span><strong class="ok">تعمل</strong></article></section>
-<section class="panel"><h2>الوحدات قيد البناء</h2><ul><li>أجهزة MikroTik (NAS)</li><li>مستخدمو HotSpot و PPPoE</li><li>الباقات والسرعات ومدة الاشتراك</li><li>الجلسات والاستهلاك والتقارير</li></ul></section>""", "لوحة التحكم")
+<section class="panel"><h2>إدارة النظام</h2><p><a href="/subscribers">إدارة المشتركين</a>　|　<a href="/plans">إدارة الباقات</a></p><p>دعم HotSpot وPPPoE عبر FreeRADIUS.</p></section><section class="panel"><h2>الوحدات التالية</h2><ul><li>إدارة أجهزة MikroTik (NAS) والمفاتيح المشتركة</li><li>تعديل الحسابات وتجديد الاشتراكات</li><li>الجلسات والاستهلاك وفصل الجلسات المنتهية</li></ul></section>""", "لوحة التحكم")
 
 
 @app.get("/static/style.css")
