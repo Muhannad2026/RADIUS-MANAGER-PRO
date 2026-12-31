@@ -59,13 +59,14 @@ sql {
  usergroup_table = "radusergroup"
  read_clients = yes
  client_table = "nas"
+ $INCLUDE ${modconfdir}/${.:name}/${dialect}/queries.conf
 }
 EOF
 ln -sfn ../mods-available/sql /etc/freeradius/3.0/mods-enabled/sql
 for site in /etc/freeradius/3.0/sites-enabled/default /etc/freeradius/3.0/sites-enabled/inner-tunnel; do
  if [[ -f "$site" ]]; then sed -i -E 's/^([[:space:]]*)#[[:space:]]*(-?sql[[:space:]]*)$/\1\2/' "$site"; fi
 done
-chown -R freerad:freerad /etc/freeradius/3.0
+chown root:freerad /etc/freeradius/3.0/mods-available/sql
 chmod 0640 /etc/freeradius/3.0/mods-available/sql
 python3 -m venv "$APP_DIR/.venv"
 "$APP_DIR/.venv/bin/pip" install --upgrade pip
