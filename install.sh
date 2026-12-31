@@ -1,49 +1,75 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-
-if [[ $EUID -ne 0 ]]; then
-  echo "شغّل الأمر بصلاحية root أو sudo."
-  exit 1
-fi
-
+[[ $EUID -eq 0 ]] || { echo "شغّل الأمر بصلاحية root أو sudo."; exit 1; }
 APP_DIR="/opt/radius-manager-pro"
 DATA_DIR="/var/lib/radius-manager-pro"
 ENV_FILE="/etc/radius-manager-pro.env"
 REPO="https://github.com/Muhannad2026/RADIUS-MANAGER-PRO.git"
-
-echo "== RADIUS MANAGER PRO: تجهيز Ubuntu =="
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y git python3 python3-venv python3-pip freeradius freeradius-mysql mariadb-server
-
-if [[ -d "$APP_DIR/.git" ]]; then
-  git -C "$APP_DIR" pull --ff-only
-else
-  git clone "$REPO" "$APP_DIR"
-fi
-
+apt-get install -y git curl openssl python3 python3-venv python3-pip freeradius freeradius-mysql mariadb-server
+if [[ -d "$APP_DIR/.git" ]]; then git -C "$APP_DIR" pull --ff-only; else git clone "$REPO" "$APP_DIR"; fi
 install -d -m 0750 "$DATA_DIR"
+if [[ ! -f "$ENV_FILE" ]]; then
+cat > "$ENV_FILE" <<EOF
+RMP_ADMIN_USER=admin
+RMP_ADMIN_PASSWORD=$(openssl rand -hex 24)
+RMP_SESSION_SECRET=$(openssl rand -hex 48)
+RMP_DB_PATH=$DATA_DIR/app.db
+RMP_RADIUS_DB_HOST=127.0.0.1
+RMP_RADIUS_DB_PORT=3306
+RMP_RADIUS_DB_NAME=radius
+RMP_RADIUS_DB_USER=radiusapp
+RMP_RADIUS_DB_PASSWORD=$(openssl rand -hex 32)
+EOF
+chmod 0600 "$ENV_FILE"
+fi
+set -a
+. "$ENV_FILE"
+set +a
+: "\${RMP_RADIUS_DB_PASSWORD:?RMP_RADIUS_DB_PASSWORD is required}"
+systemctl enable --now mariadb
+mysql -uroot <<SQL
+CREATE DATABASE IF NOT EXISTS radius CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS '\${RMP_RADIUS_DB_USER}'@'localhost' IDENTIFIED BY '\${RMP_RADIUS_DB_PASSWORD}';
+ALTER USER '\${RMP_RADIUS_DB_USER}'@'localhost' IDENTIFIED BY '\${RMP_RADIUS_DB_PASSWORD}';
+GRANT ALL PRIVILEGES ON radius.* TO '\${RMP_RADIUS_DB_USER}'@'localhost';
+FLUSH PRIVILEGES;
+SQL
+RADIUS_SCHEMA="/etc/freeradius/3.0/mods-config/sql/main/mysql/schema.sql"
+[[ -f "$RADIUS_SCHEMA" ]] || { echo "لم يتم العثور على مخطط FreeRADIUS القياسي: $RADIUS_SCHEMA"; exit 1; }
+mysql -uroot radius < "$RADIUS_SCHEMA"
+mysql -uroot radius < "$APP_DIR/database/schema.sql"
+cat > /etc/freeradius/3.0/mods-available/sql <<EOF
+sql {
+ driver = "rlm_sql_mysql"
+ dialect = "mysql"
+ server = "localhost"
+ port = 3306
+ login = "$RMP_RADIUS_DB_USER"
+ password = "$RMP_RADIUS_DB_PASSWORD"
+ radius_db = "radius"
+ acct_table1 = "radacct"
+ acct_table2 = "radacct"
+ postauth_table = "radpostauth"
+ authcheck_table = "radcheck"
+ authreply_table = "radreply"
+ groupcheck_table = "radgroupcheck"
+ groupreply_table = "radgroupreply"
+ usergroup_table = "radusergroup"
+ read_clients = yes
+ client_table = "nas"
+}
+EOF
+ln -sfn ../mods-available/sql /etc/freeradius/3.0/mods-enabled/sql
+for site in /etc/freeradius/3.0/sites-enabled/default /etc/freeradius/3.0/sites-enabled/inner-tunnel; do
+ if [[ -f "$site" ]]; then sed -i -E 's/^([[:space:]]*)#[[:space:]]*(-?sql[[:space:]]*)$/\1\2/' "$site"; fi
+done
+chown -R freerad:freerad /etc/freeradius/3.0
+chmod 0640 /etc/freeradius/3.0/mods-available/sql
 python3 -m venv "$APP_DIR/.venv"
 "$APP_DIR/.venv/bin/pip" install --upgrade pip
 "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
-
-if [[ ! -f "$ENV_FILE" ]]; then
-  ADMIN_PASS="$(openssl rand -base64 24)"
-  SESSION_KEY="$(openssl rand -hex 48)"
-  cat > "$ENV_FILE" <<EOF
-RMP_ADMIN_USER=admin
-RMP_ADMIN_PASSWORD=$ADMIN_PASS
-RMP_SESSION_SECRET=$SESSION_KEY
-RMP_DB_PATH=$DATA_DIR/app.db
-EOF
-  chmod 0600 "$ENV_FILE"
-  echo
-  echo "تم إنشاء بيانات الدخول الأولية:"
-  echo "اسم المستخدم: admin"
-  echo "كلمة المرور: $ADMIN_PASS"
-  echo "احفظها في مكان آمن؛ لن تُعرض مرة أخرى."
-fi
-
 cat > /etc/systemd/system/radius-manager-pro.service <<EOF
 [Unit]
 Description=RADIUS MANAGER PRO web application
@@ -63,12 +89,10 @@ ReadWritePaths=$DATA_DIR
 [Install]
 WantedBy=multi-user.target
 EOF
-
+freeradius -XC
 systemctl daemon-reload
 systemctl enable --now mariadb freeradius radius-manager-pro
-echo
-echo "اكتمل تثبيت الحزم وتشغيل الخدمات."
-echo "لوحة التطبيق تستمع محلياً فقط على 127.0.0.1:8080."
-echo "لم يتم فتحها للإنترنت؛ فعّل HTTPS ونطاقاً قبل إتاحتها خارجياً."
-echo "فحص FreeRADIUS: freeradius -XC"
-echo "حالة التطبيق: systemctl status radius-manager-pro --no-pager"
+echo "اكتمل إعداد قاعدة البيانات ووحدة SQL ولوحة الإدارة."
+echo "اسم مستخدم لوحة الإدارة: $RMP_ADMIN_USER"
+echo "بيانات الدخول محفوظة في: $ENV_FILE"
+echo "اللوحة محلية على 127.0.0.1:8080؛ لا تفتح المنفذ 8080 للعامة."
