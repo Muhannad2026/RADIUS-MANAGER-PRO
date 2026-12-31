@@ -1,4 +1,3 @@
-import hashlib
 import hmac
 import os
 import secrets
@@ -105,3 +104,97 @@ def stylesheet():
     css = (BASE_DIR / "app" / "static" / "style.css").read_text(encoding="utf-8")
     from fastapi.responses import Response
     return Response(css, media_type="text/css")
+
+
+# MariaDB-backed management for subscriber accounts and speed plans.
+from datetime import datetime
+from html import escape
+from app import radius_store
+
+
+def require_admin(request: Request):
+    return request.session.get("user") == ADMIN_USER
+
+
+@app.get("/plans", response_class=HTMLResponse)
+def plans_page(request: Request):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        plans = radius_store.list_plans()
+        rows = "".join(
+            f"<tr><td>{p['id']}</td><td>{escape(p['name'])}</td><td>{escape(p['rate_limit'])}</td><td>{p['validity_days']} يوم</td></tr>"
+            for p in plans
+        ) or "<tr><td colspan='4'>لا توجد باقات بعد</td></tr>"
+        body = f"""<section class="panel"><a href="/">الرئيسية</a><h1>إدارة الباقات</h1>
+<form method="post" action="/plans"><label>اسم الباقة</label><input name="name" maxlength="80" required>
+<label>السرعة (مثال: 5M/2M)</label><input name="rate_limit" placeholder="5M/2M" required>
+<label>مدة الاشتراك بالأيام</label><input name="validity_days" type="number" min="1" max="3650" required>
+<button>إضافة الباقة</button></form>
+<table><tr><th>#</th><th>الباقة</th><th>السرعة</th><th>المدة</th></tr>{rows}</table></section>"""
+        return page(body, "إدارة الباقات")
+    except Exception:
+        return page('<section class="panel"><h1>تعذر الاتصال بقاعدة RADIUS</h1><p>تحقق من إعدادات قاعدة البيانات في ملف البيئة.</p><a href="/">عودة</a></section>')
+
+
+@app.post("/plans")
+def create_plan(request: Request, name: str = Form(...), rate_limit: str = Form(...), validity_days: int = Form(...)):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    if not name.strip() or not rate_limit.strip() or not 1 <= validity_days <= 3650:
+        return page('<section class="panel">بيانات الباقة غير صحيحة. <a href="/plans">عودة</a></section>')
+    try:
+        radius_store.save_plan(name.strip(), rate_limit.strip(), validity_days)
+    except Exception:
+        return page('<section class="panel">تعذرت إضافة الباقة. تحقق من عدم تكرار الاسم وإعداد قاعدة البيانات. <a href="/plans">عودة</a></section>')
+    return RedirectResponse("/plans", status_code=303)
+
+
+@app.get("/subscribers", response_class=HTMLResponse)
+def subscribers_page(request: Request):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        plans = radius_store.list_plans()
+        subscribers = radius_store.list_subscribers()
+        options = "".join(f"<option value='{p['id']}'>{escape(p['name'])} — {escape(p['rate_limit'])}</option>" for p in plans)
+        rows = "".join(
+            f"<tr><td>{s['id']}</td><td>{escape(s['username'])}</td><td>{escape(s['full_name'])}</td><td>{escape(s['plan_name'] or '-')}</td><td>{s['expires_at']}</td><td>{'فعال' if s['enabled'] else 'موقوف'}</td><td><form method='post' action='/subscribers/{s['id']}/delete'><button class='secondary'>حذف</button></form></td></tr>"
+            for s in subscribers
+        ) or "<tr><td colspan='7'>لا يوجد مشتركون</td></tr>"
+        body = f"""<section class="panel"><a href="/">الرئيسية</a><h1>إدارة المشتركين</h1>
+<form method="post" action="/subscribers"><label>اسم المستخدم</label><input name="username" maxlength="64" required>
+<label>كلمة المرور</label><input name="password" type="password" minlength="8" required>
+<label>الاسم</label><input name="full_name" maxlength="120" required>
+<label>الباقة</label><select name="plan_id" required>{options}</select>
+<label>تاريخ انتهاء الاشتراك</label><input name="expires_at" type="datetime-local" required>
+<button {'disabled' if not plans else ''}>إضافة مشترك</button></form>
+<table><tr><th>#</th><th>المستخدم</th><th>الاسم</th><th>الباقة</th><th>الانتهاء</th><th>الحالة</th><th>إجراء</th></tr>{rows}</table></section>"""
+        return page(body, "إدارة المشتركين")
+    except Exception:
+        return page('<section class="panel"><h1>تعذر الاتصال بقاعدة RADIUS</h1><p>تحقق من إعدادات قاعدة البيانات.</p><a href="/">عودة</a></section>')
+
+
+@app.post("/subscribers")
+def create_subscriber(request: Request, username: str = Form(...), password: str = Form(...), full_name: str = Form(...), plan_id: int = Form(...), expires_at: str = Form(...)):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        expiry = datetime.fromisoformat(expires_at)
+        if not username.strip() or len(password) < 8 or not full_name.strip() or expiry <= datetime.now():
+            raise ValueError("invalid subscriber")
+        radius_store.save_subscriber(username.strip(), password, full_name.strip(), plan_id, expiry)
+    except Exception:
+        return page('<section class="panel"><h1>تعذرت إضافة المشترك</h1><p>تحقق من البيانات، وتأكد من عدم تكرار اسم المستخدم وأن قاعدة البيانات جاهزة.</p><a href="/subscribers">عودة</a></section>')
+    return RedirectResponse("/subscribers", status_code=303)
+
+
+@app.post("/subscribers/{subscriber_id}/delete")
+def remove_subscriber(request: Request, subscriber_id: int):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        radius_store.delete_subscriber(subscriber_id)
+    except Exception:
+        return page('<section class="panel">تعذر حذف المشترك. <a href="/subscribers">عودة</a></section>')
+    return RedirectResponse("/subscribers", status_code=303)
