@@ -1,39 +1,4 @@
-CREATE DATABASE IF NOT EXISTS radius CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER IF NOT EXISTS 'radiusapp'@'localhost' IDENTIFIED BY 'CHANGE_RADIUS_DB_PASSWORD';
-GRANT SELECT, INSERT, UPDATE, DELETE ON radius.* TO 'radiusapp'@'localhost';
-FLUSH PRIVILEGES;
 USE radius;
-CREATE TABLE IF NOT EXISTS radcheck (
- id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
- username VARCHAR(64) NOT NULL DEFAULT '',
- attribute VARCHAR(64) NOT NULL DEFAULT '',
- op CHAR(2) NOT NULL DEFAULT ':=',
- value VARCHAR(253) NOT NULL DEFAULT '',
- KEY username (username)
-) ENGINE=InnoDB;
-CREATE TABLE IF NOT EXISTS radreply (
- id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
- username VARCHAR(64) NOT NULL DEFAULT '',
- attribute VARCHAR(64) NOT NULL DEFAULT '',
- op CHAR(2) NOT NULL DEFAULT ':=',
- value VARCHAR(253) NOT NULL DEFAULT '',
- KEY username (username)
-) ENGINE=InnoDB;
-CREATE TABLE IF NOT EXISTS radusergroup (
- id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
- username VARCHAR(64) NOT NULL DEFAULT '',
- `groupname` VARCHAR(64) NOT NULL DEFAULT '',
- priority INT NOT NULL DEFAULT 1,
- KEY username (username)
-) ENGINE=InnoDB;
-CREATE TABLE IF NOT EXISTS radgroupreply (
- id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
- `groupname` VARCHAR(64) NOT NULL DEFAULT '',
- attribute VARCHAR(64) NOT NULL DEFAULT '',
- op CHAR(2) NOT NULL DEFAULT ':=',
- value VARCHAR(253) NOT NULL DEFAULT '',
- KEY groupname (`groupname`)
-) ENGINE=InnoDB;
 CREATE TABLE IF NOT EXISTS rmp_plans (
  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
  name VARCHAR(80) NOT NULL UNIQUE,
@@ -50,34 +15,4 @@ CREATE TABLE IF NOT EXISTS rmp_subscribers (
  enabled TINYINT(1) NOT NULL DEFAULT 1,
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  CONSTRAINT fk_rmp_sub_plan FOREIGN KEY (plan_id) REFERENCES rmp_plans(id)
-) ENGINE=InnoDB;
-CREATE TABLE IF NOT EXISTS radacct (
- radacctid BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
- acctsessionid VARCHAR(64) NOT NULL DEFAULT '',
- acctuniqueid VARCHAR(32) NOT NULL DEFAULT '',
- username VARCHAR(64) NOT NULL DEFAULT '',
- realm VARCHAR(64) DEFAULT '',
- nasipaddress VARCHAR(15) NOT NULL DEFAULT '',
- nasportid VARCHAR(32) DEFAULT NULL,
- nasporttype VARCHAR(32) DEFAULT NULL,
- acctstarttime DATETIME DEFAULT NULL,
- acctupdatetime DATETIME DEFAULT NULL,
- acctstoptime DATETIME DEFAULT NULL,
- acctinterval INT DEFAULT NULL,
- acctsessiontime INT UNSIGNED DEFAULT NULL,
- acctauthentic VARCHAR(32) DEFAULT NULL,
- connectinfo_start VARCHAR(50) DEFAULT NULL,
- connectinfo_stop VARCHAR(50) DEFAULT NULL,
- acctinputoctets BIGINT DEFAULT NULL,
- acctoutputoctets BIGINT DEFAULT NULL,
- calledstationid VARCHAR(50) NOT NULL DEFAULT '',
- callingstationid VARCHAR(50) NOT NULL DEFAULT '',
- acctterminatecause VARCHAR(32) NOT NULL DEFAULT '',
- servicetype VARCHAR(32) DEFAULT NULL,
- framedprotocol VARCHAR(32) DEFAULT NULL,
- framedipaddress VARCHAR(15) NOT NULL DEFAULT '',
- KEY username (username),
- KEY acctsessionid (acctsessionid),
- KEY acctuniqueid (acctuniqueid),
- KEY acctstoptime (acctstoptime)
 ) ENGINE=InnoDB;
