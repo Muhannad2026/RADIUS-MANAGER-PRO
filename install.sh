@@ -59,7 +59,7 @@ sql {
  usergroup_table = "radusergroup"
  read_clients = yes
  client_table = "nas"
- $INCLUDE ${modconfdir}/${.:name}/${dialect}/queries.conf
+ \$INCLUDE \${modconfdir}/\${.:name}/\${dialect}/queries.conf
 }
 EOF
 ln -sfn ../mods-available/sql /etc/freeradius/3.0/mods-enabled/sql
