@@ -21,6 +21,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Check updater shell syntax
+        run: bash -n scripts/update.sh
+      - name: Check installer shell syntax
+        run: bash -n install.sh
       - name: Check dashboard integration JavaScript
         run: node --check app/static/dashboard-integration.js
       - name: Compile Python modules
