@@ -424,14 +424,6 @@ def list_subscriber_usage():
         subscribers = cur.fetchall()
         if not subscribers:
             return []
-        cur.execute(
-            """SELECT username,
-                      SUM(COALESCE(acctinputgigawords,0)*4294967296 + COALESCE(acctinputoctets,0)
-                        + COALESCE(acctoutputgigawords,0)*4294967296 + COALESCE(acctoutputoctets,0)) AS used_bytes
-               FROM radacct
-               GROUP BY username"""
-        )
-        totals = {row["username"]: int(row["used_bytes"] or 0) for row in cur.fetchall()}
         result = []
         for subscriber in subscribers:
             reset_at = subscriber.get("usage_reset_at")
@@ -588,7 +580,7 @@ def renew_subscriber(subscriber_id):
             base = now
         new_expiry = base + __import__("datetime").timedelta(days=int(row["validity_days"]))
         cur.execute(
-            "UPDATE rmp_subscribers SET expires_at=%s,enabled=1 WHERE id=%s",
+            "UPDATE rmp_subscribers SET expires_at=%s,enabled=1,usage_reset_at=NOW() WHERE id=%s",
             (new_expiry, subscriber_id),
         )
         cur.execute(
@@ -628,7 +620,7 @@ def renew_subscriber_with_invoice(subscriber_id):
             base = now
         new_expiry = base + __import__("datetime").timedelta(days=int(row["validity_days"]))
         cur.execute(
-            "UPDATE rmp_subscribers SET expires_at=%s,enabled=1 WHERE id=%s",
+            "UPDATE rmp_subscribers SET expires_at=%s,enabled=1,usage_reset_at=NOW() WHERE id=%s",
             (new_expiry, subscriber_id),
         )
         cur.execute(
