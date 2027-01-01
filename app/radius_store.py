@@ -163,6 +163,7 @@ def save_subscriber(username, password, full_name, plan_id, expires_at, service_
             (username, full_name, plan_id, expires_at, service_type, phone or None,
              router_id or None, framed_ip or None, mac_address or None),
         )
+        subscriber_id = cur.lastrowid
         cur.execute(
             "INSERT INTO radcheck(username,attribute,op,value) VALUES(%s,'Cleartext-Password',':=',%s)",
             (username, password),
