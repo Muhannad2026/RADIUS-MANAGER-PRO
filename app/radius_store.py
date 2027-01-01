@@ -379,6 +379,10 @@ def delete_nas(nas_id):
     c = connection()
     try:
         cur = c.cursor()
+        cur.execute("SELECT COUNT(*) FROM rmp_subscribers WHERE router_id=%s", (nas_id,))
+        if int(cur.fetchone()[0]) > 0:
+            raise ValueError("لا يمكن حذف الراوتر لأنه مرتبط بمشتركين")
+        cur.execute("DELETE FROM rmp_nas_management WHERE nas_id=%s", (nas_id,))
         cur.execute("DELETE FROM nas WHERE id=%s", (nas_id,))
         deleted = cur.rowcount
         c.commit()
