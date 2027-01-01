@@ -6,6 +6,16 @@ LOG_FILE="/var/log/radius-manager-pro-update.log"
 BRANCH="${RMP_UPDATE_BRANCH:-feature/pppoe-hotspot-real-integration}"
 
 exec >>"$LOG_FILE" 2>&1
+
+UPDATE_FINISHED=0
+on_exit() {
+  local rc=$?
+  if [[ $rc -ne 0 && $UPDATE_FINISHED -eq 0 ]]; then
+    echo "===== Update failed: exit code $rc at $(date -Is) ====="
+  fi
+}
+trap on_exit EXIT
+
 echo "===== Update started: $(date -Is) ====="
 
 if [[ $EUID -ne 0 ]]; then
@@ -18,6 +28,14 @@ if [[ ! -d "$APP_DIR/.git" ]]; then
 fi
 
 cd "$APP_DIR"
+
+# Only one updater may modify the checkout or restart services at a time.
+exec 9>/run/lock/radius-manager-pro-update.lock
+if ! flock -n 9; then
+  echo "ERROR: another system update is already running"
+  exit 1
+fi
+
 if ! git diff --quiet || ! git diff --cached --quiet; then
   echo "ERROR: local tracked changes detected; refusing to overwrite them"
   exit 1
@@ -65,3 +83,4 @@ systemctl restart freeradius
 systemctl restart radius-manager-pro
 
 echo "===== Update completed: $(date -Is) ====="
+UPDATE_FINISHED=1
