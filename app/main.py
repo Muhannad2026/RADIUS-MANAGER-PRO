@@ -244,6 +244,7 @@ def edit_subscriber_page(request: Request, subscriber_id: int):
 <label>اسم المستخدم</label><input value="{escape(subscriber["username"])}" disabled>
 <label>الاسم الكامل</label><input name="full_name" maxlength="120" value="{escape(subscriber["full_name"])}" required>
 <label>كلمة مرور جديدة (اتركها فارغة دون تغيير)</label><input name="password" type="password" minlength="8" autocomplete="new-password">
+<label>نوع الخدمة</label><select name="service_type" required><option value="pppoe" {"selected" if subscriber.get("service_type") == "pppoe" else ""}>PPPoE</option><option value="hotspot" {"selected" if subscriber.get("service_type") == "hotspot" else ""}>HotSpot</option></select>
 <label>الباقة</label><select name="plan_id" required>{options}</select>
 <label>تاريخ انتهاء الاشتراك</label><input name="expires_at" type="datetime-local" value="{escape(expiry)}" required>
 <button type="submit">حفظ التعديلات</button></form></section>"""
@@ -253,14 +254,14 @@ def edit_subscriber_page(request: Request, subscriber_id: int):
 
 
 @app.post("/subscribers/{subscriber_id}/edit")
-def edit_subscriber(request: Request, subscriber_id: int, full_name: str = Form(...), password: str = Form(""), plan_id: int = Form(...), expires_at: str = Form(...)):
+def edit_subscriber(request: Request, subscriber_id: int, full_name: str = Form(...), password: str = Form(""), plan_id: int = Form(...), expires_at: str = Form(...), service_type: str = Form("pppoe")):
     if not require_admin(request):
         return RedirectResponse("/login", status_code=303)
     try:
         expiry = datetime.fromisoformat(expires_at)
         if not full_name.strip() or len(full_name.strip()) > 120 or (password and len(password) < 8) or expiry <= datetime.now():
             raise ValueError("invalid subscriber details")
-        radius_store.update_subscriber(subscriber_id, full_name.strip(), plan_id, expiry, password or None)
+        radius_store.update_subscriber(subscriber_id, full_name.strip(), plan_id, expiry, password or None, service_type)
     except Exception:
         return page('<section class="panel"><h1>تعذر حفظ التعديلات</h1><p>تحقق من الاسم وكلمة المرور والباقة وتاريخ الانتهاء.</p><a href="/subscribers">عودة</a></section>', "تعديل المشترك")
     return RedirectResponse("/subscribers", status_code=303)
