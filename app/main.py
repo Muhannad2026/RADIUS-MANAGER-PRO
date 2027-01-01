@@ -1393,6 +1393,7 @@ def disconnect_subscriber_session(subscriber_id):
     if subscriber.get("router_id") and not matching_routers:
         raise RouterOSError("الراوتر المحدد للمشترك غير مسجل")
     checked_router = False
+    disconnected = False
     for router in matching_routers:
         credentials = radius_store.get_routeros_credentials(router["id"])
         if not credentials:
@@ -1410,10 +1411,10 @@ def disconnect_subscriber_session(subscriber_id):
             item_id = str(session.get(".id") or "")
             if session_username == username and item_id:
                 client.disconnect(service, item_id)
-                return True
+                disconnected = True
     if not checked_router:
         raise RouterOSError("لا يوجد راوتر مهيأ للاتصال الإداري؛ تعذر التأكد من حالة الجلسة")
-    return False
+    return disconnected
 
 
 @app.post("/api/subscribers/{subscriber_id}/disconnect")
