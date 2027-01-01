@@ -1305,9 +1305,10 @@ def disconnect_subscriber_session(subscriber_id):
     for router in matching_routers:
         credentials = radius_store.get_routeros_credentials(router["id"])
         if not credentials:
-            if subscriber.get("router_id"):
-                raise RouterOSError("بيانات ربط الراوتر غير مكتملة")
-            continue
+            # A missing management configuration is not proof that no session exists.
+            # Require every candidate router to be reachable/configured before renewal
+            # can safely treat a missing active session as a confirmed clean state.
+            raise RouterOSError("بيانات ربط أحد الراوترات غير مكتملة؛ تعذر التأكد من حالة الجلسة")
         client = RouterOSClient(
             credentials["rest_url"], credentials["api_username"], credentials["api_password"]
         )
