@@ -686,6 +686,7 @@ def api_get_settings(request: Request):
     try:
         settings = radius_store.get_dashboard_settings()
         settings.update({
+            "radiusServer": settings.get("radiusServer") or os.getenv("RMP_RADIUS_SERVER", ""),
             "authPort": int(os.getenv("RMP_RADIUS_AUTH_PORT", "1812")),
             "acctPort": int(os.getenv("RMP_RADIUS_ACCT_PORT", "1813")),
             "coaPort": int(os.getenv("RMP_RADIUS_COA_PORT", "3799")),
@@ -706,6 +707,7 @@ async def api_save_settings(request: Request):
             currency=payload.get("currency", "IQD"),
             language=payload.get("language", "ar"),
             api_timeout=payload.get("apiTimeout", 5),
+            radius_server=payload.get("radiusServer"),
         )
         return {"ok": True, "settings": radius_store.get_dashboard_settings()}
     except (TypeError, ValueError) as exc:
