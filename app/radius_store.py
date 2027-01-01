@@ -467,6 +467,42 @@ def set_subscriber_enabled(subscriber_id, enabled):
         c.close()
 
 
+def expire_due_subscribers():
+    """Atomically disable all currently enabled subscribers whose expiry has passed."""
+    c = connection()
+    try:
+        cur = c.cursor(dictionary=True)
+        cur.execute(
+            """SELECT id,username,service_type,router_id
+               FROM rmp_subscribers
+               WHERE enabled=1 AND expires_at <= NOW()
+               FOR UPDATE"""
+        )
+        expired = cur.fetchall()
+        for subscriber in expired:
+            username = subscriber["username"]
+            cur.execute(
+                "DELETE FROM radcheck WHERE username=%s AND attribute='Auth-Type'",
+                (username,),
+            )
+            cur.execute(
+                "INSERT INTO radcheck(username,attribute,op,value) "
+                "VALUES(%s,'Auth-Type',':=','Reject')",
+                (username,),
+            )
+            cur.execute(
+                "UPDATE rmp_subscribers SET enabled=0 WHERE id=%s AND enabled=1",
+                (subscriber["id"],),
+            )
+        c.commit()
+        return expired
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
 def renew_subscriber(subscriber_id):
     """Extend expiry by the assigned plan duration from the later of now/current expiry."""
     c = connection()
