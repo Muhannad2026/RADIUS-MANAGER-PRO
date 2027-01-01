@@ -308,3 +308,33 @@ def list_managed_routers():
         return cur.fetchall()
     finally:
         c.close()
+
+
+def get_router_setup_mode():
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute("SELECT setting_value FROM rmp_settings WHERE setting_key='router_setup_mode'")
+        row = cur.fetchone()
+        return row[0] if row and row[0] in ("automatic", "manual") else "manual"
+    finally:
+        c.close()
+
+
+def set_router_setup_mode(mode):
+    if mode not in ("automatic", "manual"):
+        raise ValueError("invalid router setup mode")
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute(
+            "INSERT INTO rmp_settings(setting_key,setting_value) VALUES('router_setup_mode',%s) "
+            "ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)",
+            (mode,),
+        )
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
