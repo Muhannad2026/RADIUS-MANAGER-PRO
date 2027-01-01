@@ -21,33 +21,65 @@ def connection():
     return _pool.get_connection()
 
 def list_plans():
-    c=connection()
+    c = connection()
     try:
-        cur=c.cursor(dictionary=True)
-        cur.execute("SELECT id,name,rate_limit,validity_days FROM rmp_plans ORDER BY id DESC")
+        cur = c.cursor(dictionary=True)
+        cur.execute(
+            "SELECT id,name,rate_limit,validity_days,price,data_limit,devices "
+            "FROM rmp_plans ORDER BY id DESC"
+        )
         return cur.fetchall()
-    finally: c.close()
+    finally:
+        c.close()
 
-def save_plan(name, rate_limit, validity_days):
-    c=connection()
+
+def save_plan(name, rate_limit, validity_days, price=0, data_limit="غير محدود", devices=1):
+    if not name or len(name) > 80 or not rate_limit or len(rate_limit) > 64:
+        raise ValueError("invalid plan details")
+    if int(validity_days) < 1 or int(validity_days) > 3650:
+        raise ValueError("invalid plan validity")
+    if int(price) < 0 or int(devices) < 1 or int(devices) > 1000:
+        raise ValueError("invalid plan price or device count")
+    c = connection()
     try:
-        cur=c.cursor()
-        cur.execute("INSERT INTO rmp_plans(name,rate_limit,validity_days) VALUES(%s,%s,%s)",(name,rate_limit,validity_days))
-        gid=f"plan_{cur.lastrowid}"
-        cur.execute("INSERT INTO radgroupreply(groupname,attribute,op,value) VALUES(%s,'Mikrotik-Rate-Limit',':=',%s)",(gid,rate_limit))
-        cur.execute("UPDATE rmp_plans SET radius_group=%s WHERE id=%s",(gid,cur.lastrowid))
+        cur = c.cursor()
+        cur.execute(
+            "INSERT INTO rmp_plans(name,rate_limit,validity_days,price,data_limit,devices) "
+            "VALUES(%s,%s,%s,%s,%s,%s)",
+            (name, rate_limit, validity_days, price, data_limit, devices),
+        )
+        plan_id = cur.lastrowid
+        group_name = f"plan_{plan_id}"
+        cur.execute(
+            "INSERT INTO radgroupreply(groupname,attribute,op,value) "
+            "VALUES(%s,'Mikrotik-Rate-Limit',':=',%s)",
+            (group_name, rate_limit),
+        )
+        cur.execute("UPDATE rmp_plans SET radius_group=%s WHERE id=%s", (group_name, plan_id))
         c.commit()
-    except: c.rollback(); raise
-    finally: c.close()
+        return plan_id
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
 
 def list_subscribers():
-    c=connection()
+    c = connection()
     try:
-        cur=c.cursor(dictionary=True)
-        cur.execute("""SELECT s.id,s.username,s.full_name,s.plan_id,s.expires_at,s.enabled,s.service_type,p.name AS plan_name
-                       FROM rmp_subscribers s LEFT JOIN rmp_plans p ON p.id=s.plan_id ORDER BY s.id DESC""")
+        cur = c.cursor(dictionary=True)
+        cur.execute(
+            """SELECT s.id,s.username,s.full_name,s.plan_id,s.expires_at,s.enabled,
+                      s.service_type,s.phone,s.router_id,s.framed_ip,s.mac_address,
+                      p.name AS plan_name,p.price AS plan_price,p.rate_limit
+               FROM rmp_subscribers s
+               LEFT JOIN rmp_plans p ON p.id=s.plan_id
+               ORDER BY s.id DESC"""
+        )
         return cur.fetchall()
-    finally: c.close()
+    finally:
+        c.close()
 
 def save_subscriber(username,password,full_name,plan_id,expires_at,service_type='pppoe'):
     c=connection()
