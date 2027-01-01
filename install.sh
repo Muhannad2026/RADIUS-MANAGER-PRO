@@ -24,6 +24,7 @@ if ! id -u rmpapp >/dev/null 2>&1; then
   useradd --system --home-dir "$DATA_DIR" --shell /usr/sbin/nologin rmpapp
 fi
 install -d -o rmpapp -g rmpapp -m 0750 "$DATA_DIR"
+chown -R rmpapp:rmpapp "$DATA_DIR"
 if [[ ! -f "$ENV_FILE" ]]; then
 cat > "$ENV_FILE" <<EOF
 RMP_ADMIN_USER=admin
