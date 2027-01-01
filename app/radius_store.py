@@ -726,6 +726,7 @@ _DASHBOARD_SETTING_DEFAULTS = {
     "currency": "IQD",
     "language": "ar",
     "api_timeout": "5",
+    "radius_server": "",
 }
 
 
@@ -735,7 +736,7 @@ def get_dashboard_settings():
         cur = c.cursor()
         cur.execute(
             "SELECT setting_key,setting_value FROM rmp_settings "
-            "WHERE setting_key IN ('currency','language','api_timeout')"
+            "WHERE setting_key IN ('currency','language','api_timeout','radius_server')"
         )
         values = dict(_DASHBOARD_SETTING_DEFAULTS)
         values.update({key: value for key, value in cur.fetchall()})
@@ -743,12 +744,13 @@ def get_dashboard_settings():
             "currency": values["currency"],
             "language": values["language"],
             "apiTimeout": int(values["api_timeout"]),
+            "radiusServer": values["radius_server"],
         }
     finally:
         c.close()
 
 
-def set_dashboard_settings(currency="IQD", language="ar", api_timeout=5):
+def set_dashboard_settings(currency="IQD", language="ar", api_timeout=5, radius_server=None):
     if currency not in ("IQD", "USD"):
         raise ValueError("unsupported currency")
     if language not in ("ar", "en"):
@@ -756,6 +758,8 @@ def set_dashboard_settings(currency="IQD", language="ar", api_timeout=5):
     api_timeout = int(api_timeout)
     if not 1 <= api_timeout <= 60:
         raise ValueError("API timeout must be between 1 and 60 seconds")
+    if radius_server is not None and (len(str(radius_server)) > 255 or "\n" in str(radius_server)):
+        raise ValueError("invalid RADIUS server address")
     c = connection()
     try:
         cur = c.cursor()
@@ -763,6 +767,7 @@ def set_dashboard_settings(currency="IQD", language="ar", api_timeout=5):
             ("currency", currency),
             ("language", language),
             ("api_timeout", str(api_timeout)),
+            ("radius_server", str(radius_server or "").strip()),
         ):
             cur.execute(
                 "INSERT INTO rmp_settings(setting_key,setting_value) VALUES(%s,%s) "
