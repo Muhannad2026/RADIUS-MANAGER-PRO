@@ -1,0 +1,30 @@
+name: Project tests
+
+on:
+  push:
+    branches:
+      - feature/pppoe-hotspot-real-integration
+  pull_request:
+    branches:
+      - main
+      - feature/pppoe-hotspot-real-integration
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
