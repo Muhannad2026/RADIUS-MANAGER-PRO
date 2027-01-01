@@ -43,7 +43,7 @@ def list_subscribers():
     c=connection()
     try:
         cur=c.cursor(dictionary=True)
-        cur.execute("""SELECT s.id,s.username,s.full_name,s.expires_at,s.enabled,p.name AS plan_name
+        cur.execute("""SELECT s.id,s.username,s.full_name,s.plan_id,s.expires_at,s.enabled,p.name AS plan_name
                        FROM rmp_subscribers s LEFT JOIN rmp_plans p ON p.id=s.plan_id ORDER BY s.id DESC""")
         return cur.fetchall()
     finally: c.close()
@@ -62,6 +62,54 @@ def save_subscriber(username,password,full_name,plan_id,expires_at):
         c.commit()
     except: c.rollback(); raise
     finally: c.close()
+
+
+def update_subscriber(subscriber_id, full_name, plan_id, expires_at, password=None):
+    """Update subscriber profile and synchronize plan, expiry and optional password with FreeRADIUS."""
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute("SELECT username FROM rmp_subscribers WHERE id=%s", (subscriber_id,))
+        subscriber = cur.fetchone()
+        if not subscriber:
+            raise ValueError("subscriber not found")
+        username = subscriber[0]
+        cur.execute("SELECT radius_group FROM rmp_plans WHERE id=%s", (plan_id,))
+        plan = cur.fetchone()
+        if not plan or not plan[0]:
+            raise ValueError("plan not found or not configured")
+        cur.execute(
+            "UPDATE rmp_subscribers SET full_name=%s,plan_id=%s,expires_at=%s WHERE id=%s",
+            (full_name, plan_id, expires_at, subscriber_id),
+        )
+        cur.execute(
+            "DELETE FROM radcheck WHERE username=%s AND attribute='Expiration'",
+            (username,),
+        )
+        cur.execute(
+            "INSERT INTO radcheck(username,attribute,op,value) VALUES(%s,'Expiration',':=',%s)",
+            (username, expires_at.strftime("%d %b %Y %H:%M:%S")),
+        )
+        if password:
+            cur.execute(
+                "DELETE FROM radcheck WHERE username=%s AND attribute='Cleartext-Password'",
+                (username,),
+            )
+            cur.execute(
+                "INSERT INTO radcheck(username,attribute,op,value) VALUES(%s,'Cleartext-Password',':=',%s)",
+                (username, password),
+            )
+        cur.execute("DELETE FROM radusergroup WHERE username=%s", (username,))
+        cur.execute(
+            "INSERT INTO radusergroup(username,groupname,priority) VALUES(%s,%s,1)",
+            (username, plan[0]),
+        )
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
 
 def delete_subscriber(subscriber_id):
     c=connection()
