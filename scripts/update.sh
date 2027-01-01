@@ -80,6 +80,9 @@ mysql -uroot radius < "$APP_DIR/database/migrations/005_admin_users_and_roles.sq
 "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
 freeradius -XC
 systemctl restart freeradius
+# Let the dashboard receive the start response before restarting its web service.
+echo "FreeRADIUS restarted; restarting dashboard service in 3 seconds."
+sleep 3
 systemctl restart radius-manager-pro
 
 echo "===== Update completed: $(date -Is) ====="
