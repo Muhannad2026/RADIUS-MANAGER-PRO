@@ -92,7 +92,7 @@ def dashboard(request: Request):
     mariadb = service_state("mariadb")
     return page(f"""<header><div><div class="brand">RADIUS MANAGER PRO</div><p>لوحة إدارة الشبكة والاشتراكات</p></div>
 <form method="post" action="/logout"><button class="secondary">تسجيل الخروج</button></form></header>
-<section class="welcome"><h1>مرحباً بك في لوحة التحكم</h1><p>هذه النسخة التأسيسية. سيتم تفعيل إدارة المشتركين والباقات وأجهزة MikroTik في المراحل التالية.</p></section>
+<section class="welcome"><h1>مرحباً بك في لوحة التحكم</h1><p>يمكنك إدارة المشتركين والباقات وأجهزة MikroTik من الأقسام أدناه.</p></section>
 <section class="grid"><article class="card"><span>خدمة FreeRADIUS</span><strong>{freeradius}</strong></article>
 <article class="card"><span>قاعدة بيانات MariaDB</span><strong>{mariadb}</strong></article>
 <article class="card"><span>حالة لوحة التحكم</span><strong class="ok">تعمل</strong></article></section>
