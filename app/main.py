@@ -1190,6 +1190,30 @@ def api_live_router_status(request: Request):
     return {"routers": results}
 
 
+@app.post("/api/routers/{nas_id}/reboot")
+def api_reboot_router(request: Request, nas_id: int):
+    if not require_roles(request, {"admin"}):
+        raise HTTPException(status_code=403, detail="administrator permission required")
+    try:
+        credentials = radius_store.get_routeros_credentials(nas_id)
+        if not credentials:
+            raise ValueError("router is not configured")
+        client = RouterOSClient(
+            credentials["rest_url"],
+            credentials["api_username"],
+            credentials["api_password"],
+        )
+        client.reboot()
+        logger.warning("Administrator %s requested reboot for NAS %s",
+                       request.session.get("user"), nas_id)
+        return {"ok": True, "nas_id": nas_id, "status": "reboot_requested"}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception:
+        logger.exception("Router reboot request failed for NAS %s", nas_id)
+        raise HTTPException(status_code=502, detail="تعذر إرسال أمر إعادة التشغيل إلى الراوتر")
+
+
 @app.post("/sessions/live/disconnect")
 def disconnect_live_session(request: Request, nas_id: int, service: str = Form(...), item_id: str = Form(...)):
     if not require_roles(request, ["admin","support"]):
