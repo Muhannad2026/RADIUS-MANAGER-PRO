@@ -114,12 +114,21 @@ class RouterOSClient:
         resource = self.system_resource()
         ppp = self.ppp_active()
         hotspot = self.hotspot_active()
+        try:
+            total_memory = int(resource.get("total-memory") or 0)
+            free_memory = int(resource.get("free-memory") or 0)
+            ram_used = round((total_memory - free_memory) * 100 / total_memory) if total_memory > 0 else None
+        except (TypeError, ValueError):
+            total_memory, free_memory, ram_used = 0, 0, None
         return {
             "identity": resource.get("board-name") or resource.get("platform") or "MikroTik",
+            "model": resource.get("board-name") or resource.get("platform") or "MikroTik",
             "version": resource.get("version", "unknown"),
             "uptime": resource.get("uptime", "unknown"),
             "cpu_load": resource.get("cpu-load", "unknown"),
-            "free_memory": resource.get("free-memory", "unknown"),
+            "ram_used": ram_used,
+            "total_memory": total_memory,
+            "free_memory": free_memory,
             "pppoe_active": len(ppp),
             "hotspot_active": len(hotspot),
         }
