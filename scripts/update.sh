@@ -83,6 +83,19 @@ GRANT ALL PRIVILEGES ON radius.* TO '${DB_USER}'@'localhost';
 GRANT ALL PRIVILEGES ON radius.* TO '${DB_USER}'@'127.0.0.1';
 FLUSH PRIVILEGES;
 SQL
+
+# Take a verified database backup before applying any schema migrations.
+# The temporary file is promoted only after mysqldump and gzip validation pass.
+BACKUP_DIR="/var/backups/radius-manager-pro"
+install -d -m 0700 "$BACKUP_DIR"
+BACKUP_FILE="$BACKUP_DIR/radius-before-update-$(date +%Y%m%d-%H%M%S).sql.gz"
+BACKUP_TMP="$BACKUP_FILE.tmp"
+mysqldump -uroot --single-transaction --routines --triggers radius | gzip -c > "$BACKUP_TMP"
+gzip -t "$BACKUP_TMP"
+chmod 0600 "$BACKUP_TMP"
+mv "$BACKUP_TMP" "$BACKUP_FILE"
+echo "Verified pre-update database backup: $BACKUP_FILE"
+
 mysql -uroot radius < "$APP_DIR/database/migrations/002_service_types_and_router_credentials.sql"
 mysql -uroot radius < "$APP_DIR/database/migrations/003_router_setup_mode.sql"
 mysql -uroot radius < "$APP_DIR/database/migrations/004_billing_and_dashboard_fields.sql"
