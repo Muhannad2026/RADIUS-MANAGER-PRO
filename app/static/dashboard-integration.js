@@ -189,6 +189,7 @@
       });
     }
     if (page === "settings") mountUpdatePanel();
+    if (page === "dashboard") mountDashboardUpdateNotice();
   };
 
   window.switchPage = switchPage;
@@ -528,6 +529,60 @@
   let updatePollTimer = null;
   let updatePollAttempts = 0;
 
+  let latestReleaseInfo = null;
+
+  async function loadAvailableUpdate() {
+    try {
+      const response = await fetch("/admin/update/available", { credentials: "same-origin", headers: { "Accept": "application/json" } });
+      if (!response.ok) return;
+      const data = await response.json();
+      latestReleaseInfo = data.available ? data : null;
+      renderAvailableUpdate();
+    } catch (_) {}
+  }
+
+  function releaseDetailsHtml() {
+    if (!latestReleaseInfo) return "";
+    const groups = [
+      ["المميزات الجديدة", latestReleaseInfo.features || []],
+      ["الإصلاحات", latestReleaseInfo.fixes || []],
+      ["تحسينات الأداء والاستقرار", latestReleaseInfo.improvements || []]
+    ];
+    return groups.map(function (group) {
+      if (!group[1].length) return "";
+      return '<div class="mt-3"><h4 class="text-xs font-bold text-slate-500 mb-1">' + esc(group[0]) + '</h4><ul class="list-disc pr-5 text-sm space-y-1">' +
+        group[1].map(function (item) { return '<li>' + esc(item) + '</li>'; }).join("") + '</ul></div>';
+    }).join("");
+  }
+
+  function renderAvailableUpdate() {
+    const details = releaseDetailsHtml();
+    const panel = document.getElementById("rmpUpdateReleaseDetails");
+    if (panel) {
+      panel.innerHTML = latestReleaseInfo
+        ? '<div class="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-4"><div class="flex items-center justify-between gap-2"><strong class="text-sm">يتوفر تحديث جديد</strong><span class="text-xs font-mono">الإصدار ' + esc(latestReleaseInfo.version) + '</span></div><p class="text-xs text-slate-500 mt-1">' + esc(latestReleaseInfo.title || "تحديث جديد للنظام") + '</p>' + details + '</div>'
+        : '<p class="text-xs text-slate-400">لا توجد تحديثات جديدة حالياً.</p>';
+    }
+    const dashboard = document.getElementById("rmpDashboardUpdateNotice");
+    if (dashboard) {
+      dashboard.innerHTML = latestReleaseInfo
+        ? '<div class="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-4 mb-5"><div class="flex items-center gap-2 font-bold text-sm"><span class="text-indigo-500">●</span> تحديث جديد متاح — الإصدار ' + esc(latestReleaseInfo.version) + '</div><p class="text-xs text-slate-500 mt-1">' + esc(latestReleaseInfo.title || "يتوفر تحديث للنظام") + '</p><button type="button" id="rmpDashboardUpdateDetails" class="mt-3 text-xs font-bold text-indigo-500">عرض المميزات والإصلاحات</button></div>'
+        : "";
+      const open = document.getElementById("rmpDashboardUpdateDetails");
+      if (open) open.addEventListener("click", function () { switchPage("settings"); });
+    }
+  }
+
+  function mountDashboardUpdateNotice() {
+    if (currentRole !== "admin" || currentPage !== "dashboard") return;
+    const mainContent = document.getElementById("mainContent");
+    if (!mainContent || document.getElementById("rmpDashboardUpdateNotice")) return;
+    const notice = document.createElement("div");
+    notice.id = "rmpDashboardUpdateNotice";
+    mainContent.prepend(notice);
+    renderAvailableUpdate();
+  }
+
   function mountUpdatePanel() {
     if (currentRole !== "admin") return;
     const mainContent = document.getElementById("mainContent");
@@ -537,6 +592,7 @@
     panel.id = "rmpGithubUpdatePanel";
     panel.className = "mt-6 bg-white dark:bg-dark-card border border-slate-200 dark:border-dark-border rounded-2xl p-5 shadow-sm";
     panel.innerHTML =
+      '<div id="rmpUpdateReleaseDetails" class="mb-4"></div>' +
       '<div class="flex flex-wrap items-center justify-between gap-3">' +
         '<div><h3 class="font-bold text-base">تحديث النظام</h3>' +
         '<p class="text-xs text-slate-400 mt-1">تنزيل التحديث وتطبيقه على الخادم.</p></div>' +
@@ -551,6 +607,7 @@
     }
     document.getElementById("rmpGithubUpdateButton").addEventListener("click", startDashboardUpdate);
     refreshDashboardUpdateStatus(false);
+    loadAvailableUpdate();
   }
 
   function setDashboardUpdateView(data) {
@@ -622,7 +679,7 @@
 
   const main = document.getElementById("mainContent");
   if (main) main.innerHTML = '<div class="p-8 text-center text-slate-400">جاري تحميل بيانات النظام من قاعدة البيانات...</div>';
-  loadServerData().catch(function (error) {
+  loadServerData().then(function () { loadAvailableUpdate(); }).catch(function (error) {
     apiLoaded = false;
     db.packages = [];
     db.subscribers = [];
