@@ -892,6 +892,46 @@ def live_sessions_page(request: Request):
         return page("<section class='panel'><h1>تعذر قراءة الجلسات الحية</h1><p>تحقق من اتصال الراوتر وصلاحيات API.</p><a href='/'>عودة</a></section>", "الجلسات الحية")
 
 
+@app.get("/api/routers/live")
+def api_live_router_status(request: Request):
+    if not require_admin(request):
+        raise HTTPException(status_code=401, detail="authentication required")
+    results = []
+    for router in radius_store.list_managed_routers():
+        item = {
+            "id": int(router["id"]),
+            "name": router["shortname"],
+            "ip": router["nasname"],
+            "configured": bool(router.get("rest_url")),
+        }
+        try:
+            credentials = radius_store.get_routeros_credentials(router["id"])
+            if not credentials:
+                item.update({"status": "unconfigured"})
+            else:
+                client = RouterOSClient(
+                    credentials["rest_url"],
+                    credentials["api_username"],
+                    credentials["api_password"],
+                )
+                snapshot = client.snapshot()
+                item.update({
+                    "status": "online",
+                    "identity": snapshot["identity"],
+                    "version": snapshot["version"],
+                    "uptime": snapshot["uptime"],
+                    "cpu_load": snapshot["cpu_load"],
+                    "free_memory": snapshot["free_memory"],
+                    "pppoe_active": snapshot["pppoe_active"],
+                    "hotspot_active": snapshot["hotspot_active"],
+                })
+        except Exception as exc:
+            logger.info("Router %s status unavailable: %s", router["id"], type(exc).__name__)
+            item.update({"status": "offline"})
+        results.append(item)
+    return {"routers": results}
+
+
 @app.post("/sessions/live/disconnect")
 def disconnect_live_session(request: Request, nas_id: int, service: str = Form(...), item_id: str = Form(...)):
     if not require_admin(request):
