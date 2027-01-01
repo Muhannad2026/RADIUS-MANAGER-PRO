@@ -513,7 +513,12 @@ def dashboard_data(request: Request):
         for s in subscribers:
             expiry = s.get("expires_at")
             enabled = bool(s.get("enabled"))
-            expired = bool(expiry and expiry < now)
+            expiry_now = (
+                datetime.now(expiry.tzinfo)
+                if expiry is not None and getattr(expiry, "tzinfo", None) is not None
+                else now
+            )
+            expired = bool(expiry and expiry < expiry_now)
             username = str(s.get("username") or "")
             subscriber_rows.append({
                 "id": int(s["id"]), "username": username, "full_name": s["full_name"],
