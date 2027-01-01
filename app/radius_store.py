@@ -503,6 +503,21 @@ def expire_due_subscribers():
         c.close()
 
 
+def list_expired_disabled_subscribers():
+    """Return expired disabled accounts so failed router disconnects can be retried."""
+    c = connection()
+    try:
+        cur = c.cursor(dictionary=True)
+        cur.execute(
+            """SELECT id,username,service_type,router_id
+               FROM rmp_subscribers
+               WHERE enabled=0 AND expires_at <= NOW()"""
+        )
+        return cur.fetchall()
+    finally:
+        c.close()
+
+
 def renew_subscriber(subscriber_id):
     """Extend expiry by the assigned plan duration from the later of now/current expiry."""
     c = connection()
