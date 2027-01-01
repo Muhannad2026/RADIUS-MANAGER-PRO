@@ -557,21 +557,13 @@
   }
 
   function renderAvailableUpdate() {
-    const details = releaseDetailsHtml();
-    const panel = document.getElementById("rmpUpdateReleaseDetails");
-    if (panel) {
-      panel.innerHTML = latestReleaseInfo
-        ? '<div class="rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-4"><div class="flex items-center justify-between gap-2"><strong class="text-sm">يتوفر تحديث جديد</strong><span class="text-xs font-mono">الإصدار ' + esc(latestReleaseInfo.version) + '</span></div><p class="text-xs text-slate-500 mt-1">' + esc(latestReleaseInfo.title || "تحديث جديد للنظام") + '</p>' + details + '</div>'
-        : '<p class="text-xs text-slate-400">لا توجد تحديثات جديدة حالياً.</p>';
-    }
     const dashboard = document.getElementById("rmpDashboardUpdateNotice");
-    if (dashboard) {
-      dashboard.innerHTML = latestReleaseInfo
-        ? '<div class="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-4 mb-5"><div class="flex items-center gap-2 font-bold text-sm"><span class="text-indigo-500">●</span> تحديث جديد متاح — الإصدار ' + esc(latestReleaseInfo.version) + '</div><p class="text-xs text-slate-500 mt-1">' + esc(latestReleaseInfo.title || "يتوفر تحديث للنظام") + '</p><button type="button" id="rmpDashboardUpdateDetails" class="mt-3 text-xs font-bold text-indigo-500">عرض المميزات والإصلاحات</button></div>'
-        : "";
-      const open = document.getElementById("rmpDashboardUpdateDetails");
-      if (open) open.addEventListener("click", function () { switchPage("settings"); });
-    }
+    if (!dashboard) return;
+    dashboard.innerHTML = latestReleaseInfo
+      ? '<div class="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-4 mb-5"><div class="flex items-center gap-2 font-bold text-sm"><span class="text-indigo-500">●</span> تحديث جديد متاح — الإصدار ' + esc(latestReleaseInfo.version) + '</div><p class="text-xs text-slate-500 mt-1">' + esc(latestReleaseInfo.title || "يتوفر تحديث للنظام") + '</p><button type="button" id="rmpDashboardUpdateDetails" class="mt-3 text-xs font-bold text-indigo-500">عرض المميزات والإصلاحات</button></div>'
+      : "";
+    const open = document.getElementById("rmpDashboardUpdateDetails");
+    if (open) open.addEventListener("click", function () { switchPage("settings"); });
   }
 
   function mountDashboardUpdateNotice() {
@@ -593,7 +585,6 @@
     panel.id = "rmpGithubUpdatePanel";
     panel.className = "mt-6 bg-white dark:bg-dark-card border border-slate-200 dark:border-dark-border rounded-2xl p-5 shadow-sm";
     panel.innerHTML =
-      '<div id="rmpUpdateReleaseDetails" class="mb-4"></div>' +
       '<div class="flex flex-wrap items-center justify-between gap-3">' +
         '<div><h3 class="font-bold text-base">تحديث النظام</h3>' +
         '<p class="text-xs text-slate-400 mt-1">تنزيل التحديث وتطبيقه على الخادم.</p></div>' +
