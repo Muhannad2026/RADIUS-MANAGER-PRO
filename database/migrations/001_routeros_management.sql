@@ -1,7 +1,8 @@
 -- RouterOS management credentials are encrypted by app/routeros.py.
 -- Keep this table separate from FreeRADIUS' standard NAS schema.
+-- nas.id is INT (signed), so nas_id must use the same type for the FK.
 CREATE TABLE IF NOT EXISTS rmp_nas_management (
-    nas_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    nas_id INT NOT NULL PRIMARY KEY,
     rest_url VARCHAR(255) NOT NULL,
     api_username VARCHAR(64) NOT NULL,
     encrypted_password TEXT NOT NULL,
