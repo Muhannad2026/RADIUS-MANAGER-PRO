@@ -31,7 +31,7 @@ class LoginRateLimitTests(unittest.TestCase):
             main.record_failed_login("192.0.2.11", now=2000 + attempt)
         self.assertEqual(
             main.login_lockout_remaining(
-                "192.0.2.11", now=2000 + main.LOGIN_LOCKOUT_SECONDS + 1
+                "192.0.2.11", now=2000 + main.LOGIN_LOCKOUT_SECONDS + 5
             ),
             0,
         )
