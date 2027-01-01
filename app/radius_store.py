@@ -178,7 +178,7 @@ def save_subscriber(username, password, full_name, plan_id, expires_at, service_
 
 
 def update_subscriber(subscriber_id, full_name, plan_id, expires_at, password=None,
-                      service_type="pppoe", phone="", router_id=None, framed_ip="", mac_address=""):
+                      service_type="pppoe", phone=None, router_id=None, framed_ip=None, mac_address=None):
     """Update subscriber profile and synchronize its FreeRADIUS credentials."""
     if service_type not in ("pppoe", "hotspot"):
         raise ValueError("invalid service type")
@@ -197,10 +197,11 @@ def update_subscriber(subscriber_id, full_name, plan_id, expires_at, password=No
         cur.execute(
             """UPDATE rmp_subscribers
                SET full_name=%s,plan_id=%s,expires_at=%s,service_type=%s,
-                   phone=%s,router_id=%s,framed_ip=%s,mac_address=%s
+                   phone=COALESCE(%s,phone),router_id=COALESCE(%s,router_id),
+                   framed_ip=COALESCE(%s,framed_ip),mac_address=COALESCE(%s,mac_address)
                WHERE id=%s""",
-            (full_name, plan_id, expires_at, service_type, phone or None,
-             router_id or None, framed_ip or None, mac_address or None, subscriber_id),
+            (full_name, plan_id, expires_at, service_type, phone,
+             router_id, framed_ip, mac_address, subscriber_id),
         )
         cur.execute(
             "DELETE FROM radcheck WHERE username=%s AND attribute='Expiration'",
