@@ -1,1 +1,40 @@
 :root{font-family:Tahoma,Arial,sans-serif;color:#17212b;background:#f3f6fa}*{box-sizing:border-box}body{margin:0;padding:24px}.wrap{max-width:980px;margin:32px auto}header{display:flex;align-items:center;justify-content:space-between;gap:16px}.brand{font-weight:800;letter-spacing:.3px;color:#145b78;font-size:20px}h1{font-size:25px;margin:14px 0}p{color:#667581;line-height:1.8}.panel,.welcome,.card{background:#fff;border:1px solid #e0e7ed;border-radius:16px;padding:24px;margin:18px 0;box-shadow:0 5px 20px #122b3b08}.narrow{max-width:440px;margin:70px auto}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.card{margin:0}.card span{display:block;color:#647582;margin-bottom:12px}.card strong{font-size:20px}.ok{color:#13845b}label{display:block;margin:18px 0 8px}input{width:100%;padding:13px;border:1px solid #cbd6df;border-radius:9px;font-size:16px}button{border:0;border-radius:9px;padding:12px 18px;background:#126b86;color:#fff;font-weight:700;cursor:pointer;margin-top:18px}.secondary{background:#e8f0f4;color:#17465a;margin:0}li{padding:8px 0;color:#53636e}@media(max-width:650px){body{padding:12px}.wrap{margin:12px auto}.grid{grid-template-columns:1fr}header{align-items:flex-start}.panel,.welcome,.card{padding:18px}}
+/* Main administration sidebar and responsive navigation drawer */
+body{padding:0}
+.wrap{max-width:none;min-height:100vh;margin:0 auto}
+.wrap.app-shell{display:flex;align-items:stretch;gap:0}
+.sidebar{width:258px;min-width:258px;background:#102b3a;color:#eaf3f7;min-height:100vh;padding:24px 16px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;z-index:30}
+.sidebar-brand{display:flex;align-items:center;gap:11px;padding:4px 8px 25px;border-bottom:1px solid #ffffff18}
+.sidebar-brand strong{display:block;font-size:17px;letter-spacing:.6px;color:#fff}
+.sidebar-brand small{display:block;font-size:10px;letter-spacing:1.5px;color:#9db8c4;margin-top:3px}
+.brand-mark{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:#1684a0;color:#fff;font-size:23px;font-weight:800}
+.sidebar-caption{font-size:11px;color:#8daab7;margin:25px 10px 10px}
+.sidebar-nav{display:grid;gap:7px}
+.nav-link{display:flex;align-items:center;gap:12px;padding:12px 13px;border-radius:10px;color:#c6d8df;text-decoration:none;font-size:14px;transition:background .15s,color .15s}
+.nav-link:hover{background:#ffffff12;color:#fff}
+.nav-link.active{background:#167b96;color:#fff;font-weight:700;box-shadow:inset -3px 0 #80d5e6}
+.nav-icon{width:22px;text-align:center;font-size:19px}
+.sidebar-bottom{margin-top:auto;border-top:1px solid #ffffff18;padding:18px 8px 4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#a9c0ca;font-size:12px}
+.online-dot{width:8px;height:8px;border-radius:50%;background:#39c98a;box-shadow:0 0 0 4px #39c98a20}
+.sidebar-bottom form{width:100%;margin-top:13px}
+.sidebar-logout{width:100%;margin:0;background:#ffffff12;color:#eaf3f7;text-align:right}
+.main-content{flex:1;min-width:0;max-width:1200px;margin:0 auto;padding:28px 34px}
+.drawer-toggle,.drawer-close,.drawer-backdrop{display:none}
+.main-content header{margin-bottom:18px}
+.main-content .panel,.main-content .welcome{margin:18px 0}
+.main-content .grid{margin:18px 0}
+@media(max-width:760px){
+ body{padding:0}
+ .wrap.app-shell{display:block}
+ .sidebar{position:fixed;top:0;right:0;bottom:0;height:100dvh;width:min(290px,84vw);min-width:0;transform:translateX(105%);transition:transform .22s ease;box-shadow:-12px 0 35px #0003}
+ .sidebar.open{transform:translateX(0)}
+ .drawer-backdrop{display:block;position:fixed;inset:0;background:#07172180;z-index:25;opacity:0;visibility:hidden;transition:opacity .2s}
+ .drawer-backdrop.show{opacity:1;visibility:visible}
+ .drawer-toggle{display:inline-flex;align-items:center;justify-content:center;position:fixed;top:12px;right:12px;z-index:20;width:44px;height:44px;margin:0;padding:0;border-radius:12px;background:#102b3a;color:#fff;font-size:21px;box-shadow:0 4px 14px #102b3a35}
+ .drawer-close{display:block;margin:0 0 0 auto;padding:0 8px;background:transparent;color:#fff;font-size:25px}
+ .main-content{padding:68px 14px 22px}
+ .main-content header{align-items:flex-start;gap:8px}
+ .main-content header .brand{font-size:17px}
+ .main-content .panel,.main-content .welcome{padding:17px}
+ .main-content .grid{grid-template-columns:1fr}
+}
