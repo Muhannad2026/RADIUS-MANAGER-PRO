@@ -153,6 +153,8 @@
     originalSwitchPage(page);
     if (page === "routers") refreshRouterData(false);
     if (page === "settings") {
+      const currency = document.querySelector('#mainContent [name="currency"]');
+      if (currency) currency.value = db.settings.currency || "IQD";
       ["authPort", "acctPort", "coaPort"].forEach(function (name) {
         const field = document.querySelector('#mainContent [name="' + name + '"]');
         if (field) {
