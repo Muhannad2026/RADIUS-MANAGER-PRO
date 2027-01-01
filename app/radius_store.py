@@ -220,6 +220,13 @@ def save_subscriber(username, password, full_name, plan_id, expires_at, service_
             "INSERT INTO radcheck(username,attribute,op,value) VALUES(%s,'Expiration',':=',%s)",
             (username, expires_at.strftime("%d %b %Y %H:%M:%S")),
         )
+        # RouterOS sends Service-Type in RADIUS Access-Request:
+        # Framed-User for PPPoE and Login-User for HotSpot.
+        radius_service_type = "Framed-User" if service_type == "pppoe" else "Login-User"
+        cur.execute(
+            "INSERT INTO radcheck(username,attribute,op,value) VALUES(%s,'Service-Type',':=',%s)",
+            (username, radius_service_type),
+        )
         cur.execute(
             "INSERT INTO radusergroup(username,groupname,priority) VALUES(%s,%s,1)",
             (username, plan[0]),
@@ -266,6 +273,16 @@ def update_subscriber(subscriber_id, full_name, plan_id, expires_at, password=No
         cur.execute(
             "INSERT INTO radcheck(username,attribute,op,value) VALUES(%s,'Expiration',':=',%s)",
             (username, expires_at.strftime("%d %b %Y %H:%M:%S")),
+        )
+        # Keep the FreeRADIUS service constraint synchronized with the selected access type.
+        cur.execute(
+            "DELETE FROM radcheck WHERE username=%s AND attribute='Service-Type'",
+            (username,),
+        )
+        radius_service_type = "Framed-User" if service_type == "pppoe" else "Login-User"
+        cur.execute(
+            "INSERT INTO radcheck(username,attribute,op,value) VALUES(%s,'Service-Type',':=',%s)",
+            (username, radius_service_type),
         )
         if password:
             cur.execute(
