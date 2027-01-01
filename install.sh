@@ -8,7 +8,7 @@ REPO="https://github.com/Muhannad2026/RADIUS-MANAGER-PRO.git"
 BRANCH="${RMP_UPDATE_BRANCH:-feature/pppoe-hotspot-real-integration}"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y git curl openssl python3 python3-venv python3-pip freeradius freeradius-mysql mariadb-server
+apt-get install -y git curl openssl sudo python3 python3-venv python3-pip freeradius freeradius-mysql mariadb-server
 if [[ -d "$APP_DIR/.git" ]]; then
   git -C "$APP_DIR" fetch --prune origin "$BRANCH"
   if git -C "$APP_DIR" show-ref --verify --quiet "refs/heads/$BRANCH"; then
@@ -20,7 +20,10 @@ if [[ -d "$APP_DIR/.git" ]]; then
 else
   git clone --branch "$BRANCH" "$REPO" "$APP_DIR"
 fi
-install -d -m 0750 "$DATA_DIR"
+if ! id -u rmpapp >/dev/null 2>&1; then
+  useradd --system --home-dir "$DATA_DIR" --shell /usr/sbin/nologin rmpapp
+fi
+install -d -o rmpapp -g rmpapp -m 0750 "$DATA_DIR"
 if [[ ! -f "$ENV_FILE" ]]; then
 cat > "$ENV_FILE" <<EOF
 RMP_ADMIN_USER=admin
@@ -35,6 +38,8 @@ RMP_RADIUS_DB_PASSWORD=$(openssl rand -hex 32)
 EOF
 chmod 0600 "$ENV_FILE"
 fi
+chown root:rmpapp "$ENV_FILE"
+chmod 0640 "$ENV_FILE"
 set -a
 . "$ENV_FILE"
 set +a
@@ -91,21 +96,29 @@ chmod 0640 /etc/freeradius/3.0/mods-available/sql
 python3 -m venv "$APP_DIR/.venv"
 "$APP_DIR/.venv/bin/pip" install --upgrade pip
 "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
+install -o root -g root -m 0755 "$APP_DIR/scripts/rmp-privileged-action" /usr/local/sbin/rmp-privileged-action
+cat > /etc/sudoers.d/radius-manager-pro <<EOF
+rmpapp ALL=(root) NOPASSWD: /usr/local/sbin/rmp-privileged-action update, /usr/local/sbin/rmp-privileged-action restart-freeradius
+EOF
+chmod 0440 /etc/sudoers.d/radius-manager-pro
+visudo -cf /etc/sudoers.d/radius-manager-pro
 cat > /etc/systemd/system/radius-manager-pro.service <<EOF
 [Unit]
 Description=RADIUS MANAGER PRO web application
 After=network.target mariadb.service
 [Service]
 Type=simple
-User=root
+User=rmpapp
+Group=rmpapp
 WorkingDirectory=$APP_DIR
 EnvironmentFile=$ENV_FILE
 ExecStart=$APP_DIR/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8080
 Restart=on-failure
 RestartSec=5
-NoNewPrivileges=true
+NoNewPrivileges=false
 PrivateTmp=true
 ProtectSystem=full
+ProtectHome=true
 ReadWritePaths=$DATA_DIR
 [Install]
 WantedBy=multi-user.target
@@ -117,14 +130,16 @@ After=network.target mariadb.service freeradius.service
 
 [Service]
 Type=oneshot
-User=root
+User=rmpapp
+Group=rmpapp
 WorkingDirectory=$APP_DIR
 EnvironmentFile=/etc/radius-manager-pro.env
 ExecStart=$APP_DIR/.venv/bin/python $APP_DIR/scripts/expire_subscribers.py
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
-ReadWritePaths=/var/lib/radius-manager-pro /run
+ProtectHome=true
+ReadWritePaths=/var/lib/radius-manager-pro
 
 EOF
 cat > /etc/systemd/system/radius-manager-pro-expire.timer <<'EOF'
