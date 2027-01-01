@@ -217,8 +217,8 @@ def nas_page(request: Request):
 <form method="post" action="/nas">
 <label>عنوان الراوتر IP أو اسم المضيف</label><input name="nasname" maxlength="128" placeholder="203.0.113.10" required>
 <label>اسم الجهاز</label><input name="shortname" maxlength="32" placeholder="MikroTik-Branch-01" required>
-<label>RADIUS Shared Secret</label><input name="secret" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
-<label>نوع الجهاز</label><select name="nas_type"><option value="other">MikroTik / Other</option><option value="mikrotik">MikroTik</option></select>
+<label>RADIUS Shared Secret</label><input name="secret" type="password" minlength="8" maxlength="60" autocomplete="new-password" required>
+<label>نوع الجهاز</label><select name="nas_type"><option value="other">MikroTik</option></select>
 <label>الوصف (اختياري)</label><input name="description" maxlength="200" placeholder="الفرع الرئيسي">
 <button type="submit">إضافة الجهاز</button></form>
 <h2>الأجهزة المسجلة</h2><table><tr><th>#</th><th>العنوان</th><th>الاسم</th><th>النوع</th><th>الوصف</th><th>إجراء</th></tr>{rows}</table></section>"""
@@ -234,7 +234,7 @@ def create_nas(request: Request, nasname: str = Form(...), shortname: str = Form
     import ipaddress
     import re
     address = nasname.strip()
-    if not address or len(address) > 128 or len(shortname.strip()) > 32 or len(secret) < 8 or len(secret) > 128:
+    if not address or len(address) > 128 or len(shortname.strip()) > 32 or len(secret) < 8 or len(secret) > 60:
         return page('<section class="panel"><h1>بيانات غير صحيحة</h1><p>تحقق من العنوان والاسم، واجعل المفتاح المشترك 8 أحرف على الأقل.</p><a href="/nas">عودة</a></section>')
     try:
         try:
@@ -242,9 +242,13 @@ def create_nas(request: Request, nasname: str = Form(...), shortname: str = Form
         except ValueError:
             if not re.fullmatch(r"(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?", address):
                 raise ValueError("invalid NAS address")
-        if nas_type not in ("other", "mikrotik"):
+        if nas_type != "other":
             raise ValueError("invalid NAS type")
         radius_store.save_nas(address, shortname.strip(), secret, description.strip()[:200], nas_type)
+    try:
+        subprocess.run(["systemctl", "restart", "freeradius"], capture_output=True, text=True, timeout=20, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return page('<section class="panel"><h1>تم حفظ التغيير لكن تعذرت إعادة تشغيل FreeRADIUS</h1><p>تحقق من إعداد الخدمة ثم أعد تشغيلها.</p><a href="/nas">العودة</a></section>')
     except Exception:
         return page('<section class="panel"><h1>تعذرت إضافة الجهاز</h1><p>قد يكون العنوان مسجلاً مسبقاً أو توجد مشكلة في قاعدة البيانات.</p><a href="/nas">عودة</a></section>')
     return RedirectResponse("/nas", status_code=303)
@@ -256,6 +260,10 @@ def remove_nas(request: Request, nas_id: int):
         return RedirectResponse("/login", status_code=303)
     try:
         radius_store.delete_nas(nas_id)
+    try:
+        subprocess.run(["systemctl", "restart", "freeradius"], capture_output=True, text=True, timeout=20, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return page('<section class="panel"><h1>تم حفظ التغيير لكن تعذرت إعادة تشغيل FreeRADIUS</h1><p>تحقق من إعداد الخدمة ثم أعد تشغيلها.</p><a href="/nas">العودة</a></section>')
     except Exception:
         return page('<section class="panel">تعذر حذف الجهاز. <a href="/nas">عودة</a></section>')
     return RedirectResponse("/nas", status_code=303)
