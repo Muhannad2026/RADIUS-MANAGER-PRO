@@ -5,6 +5,7 @@ import os
 import secrets
 import sqlite3
 import subprocess
+import time
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -27,6 +28,75 @@ def db():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+LOGIN_MAX_ATTEMPTS = 5
+LOGIN_WINDOW_SECONDS = 15 * 60
+LOGIN_LOCKOUT_SECONDS = 15 * 60
+
+
+def _login_attempt_connection():
+    conn = db()
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS rmp_login_attempts (
+            client_ip TEXT PRIMARY KEY,
+            failed_attempts INTEGER NOT NULL DEFAULT 0,
+            window_started REAL NOT NULL,
+            blocked_until REAL NOT NULL DEFAULT 0
+        )
+        """
+    )
+    return conn
+
+
+def login_lockout_remaining(client_ip: str, now: float | None = None) -> int:
+    now = time.time() if now is None else now
+    with _login_attempt_connection() as conn:
+        row = conn.execute(
+            "SELECT failed_attempts, window_started, blocked_until "
+            "FROM rmp_login_attempts WHERE client_ip = ?",
+            (client_ip,),
+        ).fetchone()
+        if row is None:
+            return 0
+        if row["blocked_until"] > now:
+            return max(1, int(row["blocked_until"] - now + 0.999))
+        if now - row["window_started"] >= LOGIN_WINDOW_SECONDS:
+            conn.execute("DELETE FROM rmp_login_attempts WHERE client_ip = ?", (client_ip,))
+        return 0
+
+
+def record_failed_login(client_ip: str, now: float | None = None) -> int:
+    now = time.time() if now is None else now
+    with _login_attempt_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT failed_attempts, window_started, blocked_until "
+            "FROM rmp_login_attempts WHERE client_ip = ?",
+            (client_ip,),
+        ).fetchone()
+        if row is None or now - row["window_started"] >= LOGIN_WINDOW_SECONDS:
+            attempts = 1
+            window_started = now
+        else:
+            attempts = int(row["failed_attempts"]) + 1
+            window_started = float(row["window_started"])
+        blocked_until = now + LOGIN_LOCKOUT_SECONDS if attempts >= LOGIN_MAX_ATTEMPTS else 0
+        conn.execute(
+            "INSERT INTO rmp_login_attempts "
+            "(client_ip, failed_attempts, window_started, blocked_until) "
+            "VALUES (?, ?, ?, ?) ON CONFLICT(client_ip) DO UPDATE SET "
+            "failed_attempts=excluded.failed_attempts, "
+            "window_started=excluded.window_started, blocked_until=excluded.blocked_until",
+            (client_ip, attempts, window_started, blocked_until),
+        )
+        return LOGIN_LOCKOUT_SECONDS if blocked_until else 0
+
+
+def clear_login_failures(client_ip: str) -> None:
+    with _login_attempt_connection() as conn:
+        conn.execute("DELETE FROM rmp_login_attempts WHERE client_ip = ?", (client_ip,))
 
 
 def password_matches(candidate: str) -> bool:
@@ -95,6 +165,18 @@ def login_page(request: Request):
 def login(request: Request, username: str = Form(...), password: str = Form(...)):
     if not ADMIN_PASSWORD or not SESSION_SECRET:
         return page('<section class="panel"><h1>الإعداد غير مكتمل</h1><p>لم يتم ضبط بيانات المسؤول ومفتاح الجلسة في ملف البيئة.</p></section>', "الإعداد غير مكتمل")
+    client_ip = request.client.host if request.client else "unknown"
+    lockout_remaining = login_lockout_remaining(client_ip)
+    if lockout_remaining:
+        response = page(
+            '<section class="panel narrow"><h1>محاولات دخول كثيرة</h1>'
+            '<p>تم إيقاف محاولات تسجيل الدخول مؤقتاً. حاول لاحقاً.</p></section>',
+            "تسجيل الدخول",
+        )
+        response.status_code = 429
+        response.headers["Retry-After"] = str(lockout_remaining)
+        return response
+
     user = None
     if hmac.compare_digest(username, ADMIN_USER) and password_matches(password):
         user = {"id": 0, "username": ADMIN_USER, "role": "admin"}
@@ -104,11 +186,22 @@ def login(request: Request, username: str = Form(...), password: str = Form(...)
         except Exception:
             logger.exception("Operator login database lookup failed")
     if user:
+        clear_login_failures(client_ip)
         request.session.clear()
         request.session["user"] = user["username"]
         request.session["user_id"] = user["id"]
         request.session["role"] = user["role"]
         return RedirectResponse("/", status_code=303)
+    lockout_seconds = record_failed_login(client_ip)
+    if lockout_seconds:
+        response = page(
+            '<section class="panel narrow"><h1>محاولات دخول كثيرة</h1>'
+            '<p>تم إيقاف محاولات تسجيل الدخول مؤقتاً. حاول بعد 15 دقيقة.</p></section>',
+            "تسجيل الدخول",
+        )
+        response.status_code = 429
+        response.headers["Retry-After"] = str(lockout_seconds)
+        return response
     return page('<section class="panel narrow"><h1>تعذر تسجيل الدخول</h1><p>اسم المستخدم أو كلمة المرور غير صحيحة أو أن الحساب موقوف.</p><a href="/login">المحاولة مجدداً</a></section>', "فشل الدخول")
 
 
