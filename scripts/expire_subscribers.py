@@ -21,6 +21,10 @@ def disconnect_enforced_subscriber(subscriber, routers):
             continue
         credentials = radius_store.get_routeros_credentials(router["id"])
         if not credentials:
+            logger.warning(
+                "Router %s has no RouterOS management credentials; disconnect is pending",
+                router["id"],
+            )
             continue
         try:
             client = RouterOSClient(
