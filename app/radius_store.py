@@ -605,9 +605,18 @@ def renew_subscriber(subscriber_id):
         now = datetime.now(base.tzinfo) if getattr(base, "tzinfo", None) is not None else datetime.now()
         if base < now:
             base = now
+        cur.execute(
+            "SELECT COUNT(*) AS active_sessions FROM radacct "
+            "WHERE username=%s AND acctstoptime IS NULL",
+            (row["username"],),
+        )
+        if int(cur.fetchone()["active_sessions"] or 0):
+            raise RuntimeError(
+                "لا يمكن التجديد قبل إغلاق الجلسة القديمة في سجلات FreeRADIUS؛ أعد المحاولة بعد وصول Accounting-Stop"
+            )
         new_expiry = base + __import__("datetime").timedelta(days=int(row["validity_days"]))
         cur.execute(
-            "UPDATE rmp_subscribers SET expires_at=%s,enabled=1 WHERE id=%s",
+            "UPDATE rmp_subscribers SET expires_at=%s,enabled=1,usage_reset_at=NOW() WHERE id=%s",
             (new_expiry, subscriber_id),
         )
         cur.execute(
@@ -645,9 +654,18 @@ def renew_subscriber_with_invoice(subscriber_id):
         now = datetime.now(base.tzinfo) if getattr(base, "tzinfo", None) is not None else datetime.now()
         if base < now:
             base = now
+        cur.execute(
+            "SELECT COUNT(*) AS active_sessions FROM radacct "
+            "WHERE username=%s AND acctstoptime IS NULL",
+            (row["username"],),
+        )
+        if int(cur.fetchone()["active_sessions"] or 0):
+            raise RuntimeError(
+                "لا يمكن التجديد قبل إغلاق الجلسة القديمة في سجلات FreeRADIUS؛ أعد المحاولة بعد وصول Accounting-Stop"
+            )
         new_expiry = base + __import__("datetime").timedelta(days=int(row["validity_days"]))
         cur.execute(
-            "UPDATE rmp_subscribers SET expires_at=%s,enabled=1 WHERE id=%s",
+            "UPDATE rmp_subscribers SET expires_at=%s,enabled=1,usage_reset_at=NOW() WHERE id=%s",
             (new_expiry, subscriber_id),
         )
         cur.execute(
