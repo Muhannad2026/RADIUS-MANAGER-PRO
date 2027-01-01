@@ -98,6 +98,39 @@ systemctl restart freeradius
 echo "FreeRADIUS restarted; restarting dashboard service in 3 seconds."
 sleep 3
 systemctl restart radius-manager-pro
+cat > /etc/systemd/system/radius-manager-pro-expire.service <<EOF
+[Unit]
+Description=Disable expired RADIUS MANAGER PRO subscribers
+After=network.target mariadb.service freeradius.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=$APP_DIR
+EnvironmentFile=/etc/radius-manager-pro.env
+ExecStart=$APP_DIR/.venv/bin/python $APP_DIR/scripts/expire_subscribers.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/radius-manager-pro /run
+
+EOF
+cat > /etc/systemd/system/radius-manager-pro-expire.timer <<'EOF'
+[Unit]
+Description=Check expired RADIUS MANAGER PRO subscribers every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=15s
+Persistent=true
+Unit=radius-manager-pro-expire.service
+
+[Install]
+WantedBy=timers.target
+EOF
+systemctl daemon-reload
+systemctl enable --now radius-manager-pro-expire.timer
 progress 96 "التحقق من اكتمال التشغيل" running
 
 echo "2.6.0" > "$APP_DIR/.installed-version"
