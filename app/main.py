@@ -305,8 +305,20 @@ def renew_subscriber(request: Request, subscriber_id: int):
     if not require_roles(request, ["admin","sales"]):
         return RedirectResponse("/login", status_code=303)
     try:
+        subscriber = next(
+            (item for item in radius_store.list_subscribers() if int(item["id"]) == subscriber_id),
+            None,
+        )
+        if subscriber is None:
+            raise ValueError("subscriber not found")
         radius_store.renew_subscriber(subscriber_id)
+        plan_price = float(subscriber.get("plan_price") or 0)
+        if plan_price > 0:
+            radius_store.create_invoice(
+                subscriber_id, plan_price, 0, "تجديد اشتراك - بانتظار الدفع"
+            )
     except Exception:
+        logger.exception("Subscriber renewal failed")
         return page('<section class="panel"><h1>تعذر تجديد الاشتراك</h1><p>تحقق من وجود المشترك والباقة وتسجيل Expiration في radcheck.</p><a href="/subscribers">عودة</a></section>', "إدارة المشتركين")
     return RedirectResponse("/subscribers", status_code=303)
 
