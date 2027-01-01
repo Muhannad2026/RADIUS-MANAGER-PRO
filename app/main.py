@@ -494,6 +494,29 @@ refreshUpdateStatus();
 </script>""", "جاري تحديث النظام")
 
 
+@app.get("/admin/update/available")
+def available_system_update(request: Request):
+    if not require_roles(request, ["admin"]):
+        return JSONResponse({"available": False}, status_code=401)
+    # Keep release notes in the application so the dashboard can announce
+    # the exact version and its user-facing changes before installation.
+    return {
+        "available": True,
+        "version": "2.6.0",
+        "title": "تحسينات التحديث وإدارة النظام",
+        "features": [
+            "إشعار بوجود تحديث جديد في الواجهة الرئيسية وقسم التحديث.",
+            "عرض تفاصيل المميزات والإصلاحات والتحسينات قبل بدء التحديث."
+        ],
+        "fixes": [
+            "تحسين عرض حالة التحديث ومنع إظهار سجل التنفيذ داخل لوحة التحكم."
+        ],
+        "improvements": [
+            "تحسين وضوح تجربة التحديث ومتابعة تقدمه."
+        ]
+    }
+
+
 @app.get("/admin/update/status")
 def update_system_status(request: Request):
     if not require_roles(request, ["admin"]):
