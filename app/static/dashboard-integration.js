@@ -347,7 +347,11 @@
       });
       closeModal();
       await refreshAll("routers");
-      notify("تم تسجيل NAS وحفظ بيانات RouterOS REST المشفرة. تأكد من تطابق RADIUS Secret داخل الراوتر.");
+      if (created && created.freeradius_restarted === false) {
+        notify(created.warning || "تم تسجيل NAS لكن تعذرت إعادة تشغيل FreeRADIUS.", "warning");
+      } else {
+        notify("تم تسجيل NAS وحفظ بيانات RouterOS REST المشفرة. تأكد من تطابق RADIUS Secret داخل الراوتر.");
+      }
     } catch (error) {
       await refreshAll("routers");
       notify(created ? "تم تسجيل NAS لكن تعذر حفظ اتصال REST: " + error.message : "تعذر إضافة الراوتر: " + error.message, "error");
@@ -558,12 +562,19 @@
 
   function renderAvailableUpdate() {
     const dashboard = document.getElementById("rmpDashboardUpdateNotice");
-    if (!dashboard) return;
-    dashboard.innerHTML = latestReleaseInfo
-      ? '<div class="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-4 mb-5"><div class="flex items-center gap-2 font-bold text-sm"><span class="text-indigo-500">●</span> تحديث جديد متاح — الإصدار ' + esc(latestReleaseInfo.version) + '</div><p class="text-xs text-slate-500 mt-1">' + esc(latestReleaseInfo.title || "يتوفر تحديث للنظام") + '</p><button type="button" id="rmpDashboardUpdateDetails" class="mt-3 text-xs font-bold text-indigo-500">عرض المميزات والإصلاحات</button></div>'
-      : "";
-    const open = document.getElementById("rmpDashboardUpdateDetails");
-    if (open) open.addEventListener("click", function () { switchPage("settings"); });
+    if (dashboard) {
+      dashboard.innerHTML = latestReleaseInfo
+        ? '<div class="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-4 mb-5"><div class="flex items-center gap-2 font-bold text-sm"><span class="text-indigo-500">●</span> تحديث جديد متاح — الإصدار ' + esc(latestReleaseInfo.version) + '</div><p class="text-xs text-slate-500 mt-1">' + esc(latestReleaseInfo.title || "يتوفر تحديث للنظام") + '</p><button type="button" id="rmpDashboardUpdateDetails" class="mt-3 text-xs font-bold text-indigo-500">عرض المميزات والإصلاحات</button></div>'
+        : "";
+      const open = document.getElementById("rmpDashboardUpdateDetails");
+      if (open) open.addEventListener("click", function () { switchPage("settings"); });
+    }
+    const details = document.getElementById("rmpGithubReleaseDetails");
+    if (details) {
+      details.innerHTML = latestReleaseInfo
+        ? '<div class="mt-4 rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-4"><div class="font-bold text-sm">الإصدار ' + esc(latestReleaseInfo.version) + (latestReleaseInfo.title ? ' — ' + esc(latestReleaseInfo.title) : '') + '</div>' + releaseDetailsHtml() + '</div>'
+        : "";
+    }
   }
 
   function mountDashboardUpdateNotice() {
@@ -590,6 +601,7 @@
         '<p class="text-xs text-slate-400 mt-1">تنزيل التحديث وتطبيقه على الخادم.</p></div>' +
         '<button id="rmpGithubUpdateButton" type="button" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">تحديث النظام</button>' +
       '</div>' +
+      '<div id="rmpGithubReleaseDetails"></div>' +
       '<p id="rmpGithubUpdateState" class="text-sm mt-4 text-slate-500">حالة التحديث: لم يتم طلب تحديث جديد.</p>' +
       '<div id="rmpGithubProgressWrap" class="hidden mt-4"><div class="flex items-center justify-between gap-3 text-xs mb-2"><span id="rmpGithubUpdateStage">بانتظار بدء التحديث</span><strong id="rmpGithubUpdatePercent">0%</strong></div><div class="h-3 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div id="rmpGithubUpdateBar" class="h-full rounded-full bg-indigo-600 transition-all duration-500" style="width:0%"></div></div></div>';
     if (settingsForm && settingsForm.parentNode) {
@@ -598,6 +610,7 @@
       mainContent.appendChild(panel);
     }
     document.getElementById("rmpGithubUpdateButton").addEventListener("click", startDashboardUpdate);
+    renderAvailableUpdate();
     refreshDashboardUpdateStatus(false);
     loadAvailableUpdate();
   }
