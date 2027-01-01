@@ -955,7 +955,35 @@ def api_toggle_subscriber(request: Request, subscriber_id: int):
             raise ValueError("subscriber not found")
         enabled = not bool(current["enabled"])
         radius_store.set_subscriber_enabled(subscriber_id, enabled)
-        return {"ok": True, "enabled": enabled}
+        disconnected = 0
+        if not enabled:
+            username = str(current["username"])
+            for router in radius_store.list_managed_routers():
+                try:
+                    credentials = radius_store.get_routeros_credentials(router["id"])
+                    if not credentials:
+                        continue
+                    client = RouterOSClient(
+                        credentials["rest_url"],
+                        credentials["api_username"],
+                        credentials["api_password"],
+                    )
+                    for service, sessions in (
+                        ("pppoe", client.ppp_active()),
+                        ("hotspot", client.hotspot_active()),
+                    ):
+                        for session in sessions:
+                            active_user = str(session.get("name") or session.get("user") or "")
+                            item_id = str(session.get(".id") or "")
+                            if active_user == username and item_id:
+                                client.disconnect(service, item_id)
+                                disconnected += 1
+                except Exception as exc:
+                    logger.info(
+                        "Could not disconnect disabled subscriber %s on NAS %s: %s",
+                        username, router["id"], type(exc).__name__
+                    )
+        return {"ok": True, "enabled": enabled, "disconnected_sessions": disconnected}
     except Exception:
         logger.exception("Subscriber status API failed")
         raise HTTPException(status_code=400, detail="تعذر تغيير حالة المشترك")
