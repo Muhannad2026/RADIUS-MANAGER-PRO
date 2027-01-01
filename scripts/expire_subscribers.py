@@ -46,8 +46,17 @@ def main():
     newly_expired = radius_store.expire_due_subscribers()
     # Retry disconnects on subsequent runs if a router was temporarily offline.
     pending = radius_store.list_expired_disabled_subscribers()
+    over_limit = radius_store.list_over_limit_subscribers()
+    for subscriber in over_limit:
+        if subscriber.get("enabled"):
+            radius_store.set_subscriber_enabled(int(subscriber["id"]), False)
+        logger.info(
+            "Data limit reached for subscriber %s: used=%s limit=%s",
+            subscriber["username"], subscriber["used_bytes"], subscriber["data_limit_bytes"],
+        )
     by_id = {int(item["id"]): item for item in newly_expired}
     by_id.update({int(item["id"]): item for item in pending})
+    by_id.update({int(item["id"]): item for item in over_limit})
     if not by_id:
         logger.info("No expired subscribers")
         return
