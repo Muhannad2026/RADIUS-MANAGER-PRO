@@ -77,3 +77,46 @@ def delete_subscriber(subscriber_id):
         c.commit()
     except: c.rollback(); raise
     finally: c.close()
+
+
+# MikroTik / NAS client management. FreeRADIUS SQL reads these records from the standard "nas" table.
+def list_nas():
+    c = connection()
+    try:
+        cur = c.cursor(dictionary=True)
+        cur.execute("SELECT id,nasname,shortname,type,ports,description FROM nas ORDER BY id DESC")
+        return cur.fetchall()
+    finally:
+        c.close()
+
+
+def save_nas(nasname, shortname, secret, description="", nas_type="other"):
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute(
+            "INSERT INTO nas (nasname,shortname,type,ports,secret,server,community,description) "
+            "VALUES (%s,%s,%s,0,%s,'', '',%s)",
+            (nasname, shortname, nas_type, secret, description),
+        )
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def delete_nas(nas_id):
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute("DELETE FROM nas WHERE id=%s", (nas_id,))
+        deleted = cur.rowcount
+        c.commit()
+        return deleted > 0
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
