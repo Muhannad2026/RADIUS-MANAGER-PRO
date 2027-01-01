@@ -42,7 +42,7 @@ def page(body: str, title: str = "RADIUS MANAGER PRO") -> HTMLResponse:
             ("/sessions", "الجلسات والاستهلاك", "◷"),
         ]
         active = {"/": "لوحة التحكم", "/subscribers": "إدارة المشتركين", "/subscribers/edit": "تعديل المشترك", "/plans": "إدارة الباقات", "/nas": "إدارة أجهزة MikroTik", "/sessions": "الجلسات والاستهلاك"}.get(
-            { "لوحة التحكم": "/", "إدارة المشتركين": "/subscribers", "إدارة الباقات": "/plans", "إدارة أجهزة MikroTik": "/nas", "الجلسات والاستهلاك": "/sessions" }.get(title, ""), ""
+            { "لوحة التحكم": "/", "إدارة المشتركين": "/subscribers", "تعديل المشترك": "/subscribers/edit", "إدارة الباقات": "/plans", "إدارة أجهزة MikroTik": "/nas", "الجلسات والاستهلاك": "/sessions" }.get(title, ""), ""
         )
         nav = "".join(
             f'<a class="nav-link{" active" if label == active else ""}" href="{href}"><span class="nav-icon" aria-hidden="true">{symbol}</span><span>{label}</span></a>'
@@ -189,8 +189,7 @@ def subscribers_page(request: Request):
         subscribers = radius_store.list_subscribers()
         options = "".join(f"<option value='{p['id']}'>{escape(p['name'])} — {escape(p['rate_limit'])}</option>" for p in plans)
         rows = "".join(
-            f"<tr><td>{s['id']}</td><td>{escape(s['username'])}</td><td>{escape(s['full_name'])}</td><td>{escape(s['plan_name'] or '-')}</td><td>{s['expires_at']}</td><td>{'فعال' if s['enabled'] else 'موقوف'}</td><td><form method='post' action='/subscribers/{s['id']}/renew' style='display:inline'><button type='submit'>تجديد</button></form> <form method='post' action='/subscribers/{s['id']}/toggle' style='display:inline'><button class='secondary' type='submit'>{'إيقاف' if s['enabled'] else 'تفعيل'}</button></form> <form method='post' action='/subscribers/{s['id']}/delete' style='display:inline' onsubmit='return confirm(&quot;هل تريد حذف المشترك نهائياً؟&quot;);'><button class='secondary' type='submit'>حذف</button></form></td></tr>"
-            for s in subscribers
+            f"<tr><td>{s['id']}</td><td>{escape(s['username'])}</td><td>{escape(s['full_name'])}</td><td>{escape(s['plan_name'] or '-')}</td><td>{s['expires_at']}</td><td>{'فعال' if s['enabled'] else 'موقوف'}</td><td><a href='/subscribers/{s['id']}/edit'>تعديل</a> <form method='post' action='/subscribers/{s['id']}/renew' style='display:inline'><button type='submit'>تجديد</button></form> <form method='post' action='/subscribers/{s['id']}/toggle' style='display:inline'><button class='secondary' type='submit'>{'إيقاف' if s['enabled'] else 'تفعيل'}</button></form> <form method='post' action='/subscribers/{s['id']}/delete' style='display:inline' onsubmit='return confirm(&quot;هل تريد حذف المشترك نهائياً؟&quot;);'><button class='secondary' type='submit'>حذف</button></form></td></tr>"
         ) or "<tr><td colspan='7'>لا يوجد مشتركون</td></tr>"
         body = f"""<section class="panel"><a href="/">الرئيسية</a><h1>إدارة المشتركين</h1>
 <form method="post" action="/subscribers"><label>اسم المستخدم</label><input name="username" maxlength="64" required>
