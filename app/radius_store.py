@@ -91,6 +91,8 @@ def list_nas():
 
 
 def save_nas(nasname, shortname, secret, description="", nas_type="other"):
+    if not secret or len(secret) > 60:
+        raise ValueError("RADIUS secret must be 1-60 characters")
     c = connection()
     try:
         cur = c.cursor()
