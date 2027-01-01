@@ -67,8 +67,10 @@ def save_subscriber(username,password,full_name,plan_id,expires_at,service_type=
     finally: c.close()
 
 
-def update_subscriber(subscriber_id, full_name, plan_id, expires_at, password=None):
-    """Update subscriber profile and synchronize plan, expiry and optional password with FreeRADIUS."""
+def update_subscriber(subscriber_id, full_name, plan_id, expires_at, password=None, service_type="pppoe"):
+    """Update subscriber profile and synchronize service, plan, expiry and optional password."""
+    if service_type not in ("pppoe", "hotspot"):
+        raise ValueError("invalid service type")
     c = connection()
     try:
         cur = c.cursor()
@@ -82,8 +84,8 @@ def update_subscriber(subscriber_id, full_name, plan_id, expires_at, password=No
         if not plan or not plan[0]:
             raise ValueError("plan not found or not configured")
         cur.execute(
-            "UPDATE rmp_subscribers SET full_name=%s,plan_id=%s,expires_at=%s WHERE id=%s",
-            (full_name, plan_id, expires_at, subscriber_id),
+            "UPDATE rmp_subscribers SET full_name=%s,plan_id=%s,expires_at=%s,service_type=%s WHERE id=%s",
+            (full_name, plan_id, expires_at, service_type, subscriber_id),
         )
         cur.execute(
             "DELETE FROM radcheck WHERE username=%s AND attribute='Expiration'",
