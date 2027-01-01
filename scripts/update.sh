@@ -37,6 +37,10 @@ if [[ ! -d "$APP_DIR/.git" ]]; then
   echo "ERROR: application Git checkout not found at $APP_DIR"
   exit 1
 fi
+if [[ ! -r "$ENV_FILE" ]]; then
+  echo "ERROR: environment file is missing or unreadable: $ENV_FILE"
+  exit 1
+fi
 
 cd "$APP_DIR"
 
@@ -149,14 +153,25 @@ mysql -uroot radius < "$APP_DIR/database/migrations/006_enforce_subscriber_servi
 mysql -uroot radius < "$APP_DIR/database/migrations/007_subscriber_data_usage.sql"
 progress 52 "تثبيت متطلبات النظام" running
 "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
+
+# Verify the exact database credentials and TCP path used by the dashboard,
+# while running as its unprivileged service account. Never print credentials.
+progress 64 "التحقق من اتصال قاعدة البيانات" running
+runuser -u rmpapp --preserve-environment -- "$APP_DIR/.venv/bin/python" -c '
+from app.radius_store import connection
+db = connection()
+try:
+    cur = db.cursor()
+    cur.execute("SELECT 1")
+    row = cur.fetchone()
+    if not row or int(row[0]) != 1:
+        raise RuntimeError("database smoke test returned an unexpected result")
+finally:
+    db.close()
+'
+
 progress 72 "فحص إعدادات خدمة RADIUS" running
 freeradius -XC
-progress 82 "إعادة تشغيل الخدمات" running
-systemctl restart freeradius
-# Let the dashboard receive the start response before restarting its web service.
-echo "FreeRADIUS restarted; restarting dashboard service in 3 seconds."
-sleep 3
-systemctl restart radius-manager-pro
 cat > /etc/systemd/system/radius-manager-pro-expire.service <<EOF
 [Unit]
 Description=Enforce subscriber expiry and data limits
@@ -190,7 +205,15 @@ Unit=radius-manager-pro-expire.service
 [Install]
 WantedBy=timers.target
 EOF
+
+# Load every changed unit definition before starting or restarting services.
 systemctl daemon-reload
+progress 82 "إعادة تشغيل الخدمات" running
+systemctl restart freeradius
+# Let the dashboard receive the start response before restarting its web service.
+echo "FreeRADIUS restarted; restarting dashboard service in 3 seconds."
+sleep 3
+systemctl restart radius-manager-pro
 systemctl enable --now radius-manager-pro-expire.timer
 progress 96 "التحقق من اكتمال التشغيل" running
 
