@@ -191,16 +191,17 @@ def subscribers_page(request: Request):
         subscribers = radius_store.list_subscribers()
         options = "".join(f"<option value='{p['id']}'>{escape(p['name'])} — {escape(p['rate_limit'])}</option>" for p in plans)
         rows = "".join(
-            f"<tr><td>{s['id']}</td><td>{escape(s['username'])}</td><td>{escape(s['full_name'])}</td><td>{escape(s['plan_name'] or '-')}</td><td>{s['expires_at']}</td><td>{'فعال' if s['enabled'] else 'موقوف'}</td><td><a href='/subscribers/{s['id']}/edit'>تعديل</a> <form method='post' action='/subscribers/{s['id']}/renew' style='display:inline'><button type='submit'>تجديد</button></form> <form method='post' action='/subscribers/{s['id']}/toggle' style='display:inline'><button class='secondary' type='submit'>{'إيقاف' if s['enabled'] else 'تفعيل'}</button></form> <form method='post' action='/subscribers/{s['id']}/delete' style='display:inline' onsubmit='return confirm(&quot;هل تريد حذف المشترك نهائياً؟&quot;);'><button class='secondary' type='submit'>حذف</button></form></td></tr>"
-        ) or "<tr><td colspan='7'>لا يوجد مشتركون</td></tr>"
+            f"<tr><td>{s['id']}</td><td>{escape(s['username'])}</td><td>{escape(s['full_name'])}</td><td>{escape(s['plan_name'] or '-')}</td><td>{'PPPoE' if s.get('service_type') == 'pppoe' else 'HotSpot'}</td><td>{s['expires_at']}</td><td>{'فعال' if s['enabled'] else 'موقوف'}</td><td><a href='/subscribers/{s['id']}/edit'>تعديل</a> <form method='post' action='/subscribers/{s['id']}/renew' style='display:inline'><button type='submit'>تجديد</button></form> <form method='post' action='/subscribers/{s['id']}/toggle' style='display:inline'><button class='secondary' type='submit'>{'إيقاف' if s['enabled'] else 'تفعيل'}</button></form> <form method='post' action='/subscribers/{s['id']}/delete' style='display:inline' onsubmit='return confirm(&quot;هل تريد حذف المشترك نهائياً؟&quot;);'><button class='secondary' type='submit'>حذف</button></form></td></tr>"
+        ) or "<tr><td colspan='8'>لا يوجد مشتركون</td></tr>"
         body = f"""<section class="panel"><a href="/">الرئيسية</a><h1>إدارة المشتركين</h1>
 <form method="post" action="/subscribers"><label>اسم المستخدم</label><input name="username" maxlength="64" required>
 <label>كلمة المرور</label><input name="password" type="password" minlength="8" required>
 <label>الاسم</label><input name="full_name" maxlength="120" required>
+<label>نوع الخدمة</label><select name="service_type" required><option value="pppoe">PPPoE</option><option value="hotspot">HotSpot</option></select>
 <label>الباقة</label><select name="plan_id" required>{options}</select>
 <label>تاريخ انتهاء الاشتراك</label><input name="expires_at" type="datetime-local" required>
 <button {'disabled' if not plans else ''}>إضافة مشترك</button></form>
-<table><tr><th>#</th><th>المستخدم</th><th>الاسم</th><th>الباقة</th><th>الانتهاء</th><th>الحالة</th><th>إجراءات</th></tr>{rows}</table></section>"""
+<table><tr><th>#</th><th>المستخدم</th><th>الاسم</th><th>الباقة</th><th>الخدمة</th><th>الانتهاء</th><th>الحالة</th><th>إجراءات</th></tr>{rows}</table></section>"""
         return page(body, "إدارة المشتركين")
     except Exception:
         logger.exception("Failed to load RADIUS subscribers page")
@@ -208,14 +209,14 @@ def subscribers_page(request: Request):
 
 
 @app.post("/subscribers")
-def create_subscriber(request: Request, username: str = Form(...), password: str = Form(...), full_name: str = Form(...), plan_id: int = Form(...), expires_at: str = Form(...)):
+def create_subscriber(request: Request, username: str = Form(...), password: str = Form(...), full_name: str = Form(...), plan_id: int = Form(...), expires_at: str = Form(...), service_type: str = Form("pppoe")):
     if not require_admin(request):
         return RedirectResponse("/login", status_code=303)
     try:
         expiry = datetime.fromisoformat(expires_at)
         if not username.strip() or len(password) < 8 or not full_name.strip() or expiry <= datetime.now():
             raise ValueError("invalid subscriber")
-        radius_store.save_subscriber(username.strip(), password, full_name.strip(), plan_id, expiry)
+        radius_store.save_subscriber(username.strip(), password, full_name.strip(), plan_id, expiry, service_type)
     except Exception:
         return page('<section class="panel"><h1>تعذرت إضافة المشترك</h1><p>تحقق من البيانات، وتأكد من عدم تكرار اسم المستخدم وأن قاعدة البيانات جاهزة.</p><a href="/subscribers">عودة</a></section>')
     return RedirectResponse("/subscribers", status_code=303)
