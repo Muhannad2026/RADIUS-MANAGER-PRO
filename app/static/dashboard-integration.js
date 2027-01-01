@@ -126,6 +126,9 @@
       ["deleteSubscriber", currentRole === "admin"],
       ["renewSubscriber", currentRole === "admin" || currentRole === "sales"],
       ["openSubscriberModal", currentRole === "admin" || currentRole === "sales"],
+      ["toggleSubscriberStatus", currentRole === "admin" || currentRole === "support"],
+      ["toggleConnection", currentRole === "admin" || currentRole === "support"],
+      ["syncRouter", currentRole === "admin" || currentRole === "support"],
       ["openInvoiceModal", ["admin", "sales", "accountant"].indexOf(currentRole) >= 0],
       ["payFullInvoice", currentRole === "admin" || currentRole === "accountant"]
     ];
