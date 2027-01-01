@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -430,7 +430,52 @@ def update_system(request: Request):
     except (OSError, subprocess.TimeoutExpired) as exc:
         detail = escape(str(exc))
         return page(f'<section class="panel"><h1>تعذر بدء التحديث</h1><p>{detail}</p><a href="/">عودة</a></section>', "تحديث النظام")
-    return page('<section class="panel"><h1>تم بدء عملية التحديث</h1><p>يجري الآن جلب آخر نسخة من GitHub وتثبيت الاعتماديات وفحص إعداد FreeRADIUS ثم إعادة تشغيل الخدمات. قد تنقطع اللوحة لثوانٍ أثناء إعادة التشغيل.</p><p>يمكنك مراجعة السجل عبر الأمر: <code>tail -n 80 /var/log/radius-manager-pro-update.log</code></p><a href="/">العودة إلى اللوحة</a></section>', "جاري تحديث النظام")
+    return page("""<section class="panel"><h1>تحديث النظام من GitHub</h1>
+<p id="updateState">بدأ التحديث. يتم جلب الملفات وتثبيت المتطلبات وإعادة تشغيل الخدمات.</p>
+<pre id="updateLog" style="white-space:pre-wrap;max-height:420px;overflow:auto;background:#111;color:#ddd;padding:12px;border-radius:8px">جاري تحميل سجل التحديث...</pre>
+<p><a href="/">العودة إلى اللوحة</a></p></section>
+<script>
+async function refreshUpdateStatus(){
+  try {
+    const response = await fetch('/admin/update/status', {credentials:'same-origin'});
+    if (!response.ok) throw new Error('تعذر قراءة حالة التحديث');
+    const data = await response.json();
+    document.getElementById('updateState').textContent =
+      data.status === 'running' ? 'التحديث قيد التنفيذ...' :
+      data.status === 'success' ? 'اكتمل التحديث بنجاح.' :
+      data.status === 'failed' ? 'تعذر إكمال التحديث. راجع سجل الأخطاء أدناه.' :
+      'حالة التحديث: ' + data.status;
+    document.getElementById('updateLog').textContent = data.log || 'لا يوجد سجل متاح بعد.';
+    if (data.status === 'running' || data.status === 'unknown') setTimeout(refreshUpdateStatus, 2500);
+  } catch (error) {
+    document.getElementById('updateState').textContent = error.message;
+    setTimeout(refreshUpdateStatus, 4000);
+  }
+}
+refreshUpdateStatus();
+</script>""", "جاري تحديث النظام")
+
+
+@app.get("/admin/update/status")
+def update_system_status(request: Request):
+    if not require_admin(request):
+        return JSONResponse({"status": "unauthorized"}, status_code=401)
+    log_path = Path("/var/log/radius-manager-pro-update.log")
+    try:
+        log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.is_file() else ""
+        log_lines = log_text.splitlines()
+        latest = log_lines[-80:]
+        completed = any("===== Update completed:" in line for line in latest)
+        started = any("===== Update started:" in line for line in latest)
+        active = subprocess.run(
+            ["systemctl", "is-active", "radius-manager-pro-update.service"],
+            capture_output=True, text=True, timeout=3, check=False
+        ).stdout.strip() == "active"
+        status = "running" if active else ("success" if completed else ("failed" if started else "unknown"))
+        return {"status": status, "log": "\\n".join(latest)}
+    except (OSError, subprocess.SubprocessError):
+        logger.exception("Could not read update status")
+        return JSONResponse({"status": "unknown", "log": "تعذر قراءة حالة التحديث."}, status_code=200)
 
 
 # Read-only data feed for the original RADIUS MANAGER PRO dashboard.
