@@ -464,15 +464,31 @@ def update_system_status(request: Request):
     try:
         log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.is_file() else ""
         log_lines = log_text.splitlines()
-        latest = log_lines[-80:]
-        start_index = max((i for i, line in enumerate(latest) if "===== Update started:" in line), default=-1)
-        complete_index = max((i for i, line in enumerate(latest) if "===== Update completed:" in line), default=-1)
-        active = subprocess.run(
+        # Determine the latest run from the complete log, not only the last
+        # 80 lines: FreeRADIUS validation output can push the start marker
+        # outside that display window.
+        start_index = max(
+            (i for i, line in enumerate(log_lines) if "===== Update started:" in line),
+            default=-1
+        )
+        complete_index = max(
+            (i for i, line in enumerate(log_lines) if "===== Update completed:" in line),
+            default=-1
+        )
+        active_result = subprocess.run(
             ["systemctl", "is-active", "radius-manager-pro-update.service"],
             capture_output=True, text=True, timeout=3, check=False
-        ).stdout.strip() == "active"
-        status = "running" if active else ("success" if complete_index > start_index >= 0 else ("failed" if start_index >= 0 else "unknown"))
-        return {"status": status, "log": "\\n".join(latest)}
+        )
+        active = active_result.stdout.strip() == "active"
+        if active:
+            status = "running"
+        elif start_index >= 0 and complete_index > start_index:
+            status = "success"
+        elif start_index >= 0:
+            status = "failed"
+        else:
+            status = "unknown"
+        return {"status": status, "log": "\\n".join(log_lines[-80:])}
     except (OSError, subprocess.SubprocessError):
         logger.exception("Could not read update status")
         return JSONResponse({"status": "unknown", "log": "تعذر قراءة حالة التحديث."}, status_code=200)
