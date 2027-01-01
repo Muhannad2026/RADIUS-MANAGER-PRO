@@ -523,6 +523,7 @@ def dashboard_data(request: Request):
         routers = radius_store.list_managed_routers()
         sessions = radius_store.list_sessions(500)
         invoices = radius_store.list_invoices(500)
+        admin_users = radius_store.list_admin_users()
 
         def iso(value):
             if value is None:
@@ -587,6 +588,21 @@ def dashboard_data(request: Request):
             "input_octets": int(s.get("acctinputoctets") or 0),
             "output_octets": int(s.get("acctoutputoctets") or 0)
         } for s in sessions]
+        user_rows = [{
+            "id": 0, "name": "مدير النظام", "username": ADMIN_USER,
+            "role": "مدير النظام", "role_key": "admin",
+            "status": "active", "enabled": True, "last_login": None
+        }]
+        role_labels = {
+            "admin": "مدير النظام", "sales": "موظف مبيعات",
+            "support": "دعم فني", "accountant": "محاسب"
+        }
+        user_rows.extend([{
+            "id": int(u["id"]), "name": u["full_name"], "username": u["username"],
+            "role": role_labels.get(u["role"], u["role"]), "role_key": u["role"],
+            "status": "active" if u["enabled"] else "disabled",
+            "enabled": bool(u["enabled"]), "last_login": iso(u.get("last_login"))
+        } for u in admin_users if u["username"] != ADMIN_USER])
         invoice_rows = [{
             "id": int(i["id"]),
             "subscriber_id": int(i["subscriber_id"]),
@@ -604,16 +620,88 @@ def dashboard_data(request: Request):
             "services": {"freeradius": service_state("freeradius"), "mariadb": service_state("mariadb")},
             "plans": plan_rows, "subscribers": subscriber_rows,
             "routers": router_rows, "accounting_sessions": session_rows,
-            "invoices": invoice_rows, "users": [],
+            "invoices": invoice_rows, "users": user_rows,
             "capabilities": {
                 "plans": "live", "subscribers": "live", "routers": "nas_registry",
                 "accounting_sessions": "live", "router_live_status": "requires_routeros_api",
-                "invoices": "live", "users": "not_implemented"
+                "invoices": "live", "users": "live"
             }
         }
     except Exception:
         logger.exception("Dashboard data API failed")
         raise HTTPException(status_code=503, detail="RADIUS database unavailable")
+
+
+@app.get("/api/users")
+def api_list_users(request: Request):
+    if not require_roles(request, {"admin"}):
+        raise HTTPException(status_code=403, detail="administrator permission required")
+    role_labels = {
+        "admin": "مدير النظام", "sales": "موظف مبيعات",
+        "support": "دعم فني", "accountant": "محاسب"
+    }
+    users = [{
+        "id": 0, "name": "مدير النظام", "username": ADMIN_USER,
+        "role": role_labels["admin"], "role_key": "admin",
+        "enabled": True, "last_login": None
+    }]
+    users.extend([{
+        "id": int(u["id"]), "name": u["full_name"], "username": u["username"],
+        "role": role_labels.get(u["role"], u["role"]), "role_key": u["role"],
+        "enabled": bool(u["enabled"]),
+        "last_login": u["last_login"].isoformat(sep=" ") if u.get("last_login") else None
+    } for u in radius_store.list_admin_users() if u["username"] != ADMIN_USER])
+    return {"users": users}
+
+
+@app.post("/api/users")
+async def api_create_user(request: Request):
+    if not require_roles(request, {"admin"}):
+        raise HTTPException(status_code=403, detail="administrator permission required")
+    try:
+        payload = await request.json()
+        user_id = radius_store.create_admin_user(
+            payload["name"], payload["username"], payload["password"], payload["role"]
+        )
+        return JSONResponse({"ok": True, "id": user_id}, status_code=201)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc) or "invalid user data")
+    except Exception:
+        logger.exception("Operator creation API failed")
+        raise HTTPException(status_code=409, detail="اسم المستخدم مستخدم مسبقاً أو تعذر حفظ الحساب")
+
+
+@app.put("/api/users/{user_id}")
+async def api_update_user(request: Request, user_id: int):
+    if not require_roles(request, {"admin"}):
+        raise HTTPException(status_code=403, detail="administrator permission required")
+    if user_id == 0:
+        raise HTTPException(status_code=409, detail="لا يمكن تعديل حساب المسؤول الأساسي من هنا")
+    try:
+        payload = await request.json()
+        radius_store.update_admin_user(
+            user_id, payload["name"], payload["role"],
+            payload.get("enabled", True), payload.get("password") or None
+        )
+        return {"ok": True, "id": user_id}
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc) or "invalid user data")
+    except Exception:
+        logger.exception("Operator update API failed")
+        raise HTTPException(status_code=503, detail="تعذر تحديث حساب المستخدم")
+
+
+@app.delete("/api/users/{user_id}")
+def api_delete_user(request: Request, user_id: int):
+    if not require_roles(request, {"admin"}):
+        raise HTTPException(status_code=403, detail="administrator permission required")
+    if user_id == 0 or user_id == request.session.get("user_id"):
+        raise HTTPException(status_code=409, detail="لا يمكن حذف حساب المسؤول الأساسي أو الحساب المستخدم حالياً")
+    try:
+        return {"ok": True, "deleted": radius_store.delete_admin_user(user_id)}
+    except Exception:
+        logger.exception("Operator deletion API failed")
+        raise HTTPException(status_code=503, detail="تعذر حذف حساب المستخدم")
 
 
 @app.post("/api/invoices")
