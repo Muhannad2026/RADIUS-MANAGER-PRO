@@ -1017,7 +1017,10 @@ def api_toggle_subscriber(request: Request, subscriber_id: int):
         disconnected = 0
         if not enabled:
             username = str(current["username"])
+            service = current.get("service_type") or "pppoe"
             for router in radius_store.list_managed_routers():
+                if current.get("router_id") and int(router["id"]) != int(current["router_id"]):
+                    continue
                 try:
                     credentials = radius_store.get_routeros_credentials(router["id"])
                     if not credentials:
@@ -1027,16 +1030,13 @@ def api_toggle_subscriber(request: Request, subscriber_id: int):
                         credentials["api_username"],
                         credentials["api_password"],
                     )
-                    for service, sessions in (
-                        ("pppoe", client.ppp_active()),
-                        ("hotspot", client.hotspot_active()),
-                    ):
-                        for session in sessions:
-                            active_user = str(session.get("name") or session.get("user") or "")
-                            item_id = str(session.get(".id") or "")
-                            if active_user == username and item_id:
-                                client.disconnect(service, item_id)
-                                disconnected += 1
+                    sessions = client.ppp_active() if service == "pppoe" else client.hotspot_active()
+                    for session in sessions:
+                        active_user = str(session.get("name") or session.get("user") or "")
+                        item_id = str(session.get(".id") or "")
+                        if active_user == username and item_id:
+                            client.disconnect(service, item_id)
+                            disconnected += 1
                 except Exception as exc:
                     logger.info(
                         "Could not disconnect disabled subscriber %s on NAS %s: %s",
