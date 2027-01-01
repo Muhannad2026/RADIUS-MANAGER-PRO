@@ -32,16 +32,17 @@ def password_matches(candidate: str) -> bool:
 
 
 def page(body: str, title: str = "RADIUS MANAGER PRO") -> HTMLResponse:
-    admin_titles = {"لوحة التحكم", "إدارة الباقات", "إدارة المشتركين", "إدارة أجهزة MikroTik", "تحديث النظام", "جاري تحديث النظام"}
+    admin_titles = {"لوحة التحكم", "إدارة الباقات", "إدارة المشتركين", "إدارة أجهزة MikroTik", "تحديث النظام", "جاري تحديث النظام", "الجلسات والاستهلاك"}
     if title in admin_titles:
         links = [
             ("/", "لوحة التحكم", "⌂"),
             ("/subscribers", "إدارة المشتركين", "♙"),
             ("/plans", "الباقات والسرعات", "◈"),
             ("/nas", "أجهزة MikroTik", "▣"),
+            ("/sessions", "الجلسات والاستهلاك", "◷"),
         ]
-        active = {"/": "لوحة التحكم", "/subscribers": "إدارة المشتركين", "/plans": "إدارة الباقات", "/nas": "إدارة أجهزة MikroTik"}.get(
-            { "لوحة التحكم": "/", "إدارة المشتركين": "/subscribers", "إدارة الباقات": "/plans", "إدارة أجهزة MikroTik": "/nas" }.get(title, ""), ""
+        active = {"/": "لوحة التحكم", "/subscribers": "إدارة المشتركين", "/plans": "إدارة الباقات", "/nas": "إدارة أجهزة MikroTik", "/sessions": "الجلسات والاستهلاك"}.get(
+            { "لوحة التحكم": "/", "إدارة المشتركين": "/subscribers", "إدارة الباقات": "/plans", "إدارة أجهزة MikroTik": "/nas", "الجلسات والاستهلاك": "/sessions" }.get(title, ""), ""
         )
         nav = "".join(
             f'<a class="nav-link{" active" if label == active else ""}" href="{href}"><span class="nav-icon" aria-hidden="true">{symbol}</span><span>{label}</span></a>'
@@ -295,6 +296,45 @@ def remove_nas(request: Request, nas_id: int):
     except (OSError, subprocess.SubprocessError):
         return page('<section class="panel"><h1>تم حذف الجهاز لكن تعذرت إعادة تشغيل FreeRADIUS</h1><p>تحقق من إعداد الخدمة ثم أعد تشغيلها.</p><a href="/nas">العودة</a></section>')
     return RedirectResponse("/nas", status_code=303)
+
+
+
+@app.get("/sessions", response_class=HTMLResponse)
+def sessions_page(request: Request):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        sessions = radius_store.list_sessions(200)
+        active_count = sum(1 for item in sessions if item.get("acctstoptime") is None)
+        def display_time(value):
+            return escape(value.strftime("%Y-%m-%d %H:%M:%S")) if value else "—"
+        def display_bytes(value):
+            size = float(int(value or 0))
+            for unit in ("B", "KB", "MB", "GB", "TB"):
+                if size < 1024 or unit == "TB":
+                    return f"{size:.1f} {unit}"
+                size /= 1024
+            return "0 B"
+        rows = "".join(
+            "<tr>"
+            f"<td>{escape(str(item.get('username') or ''))}</td>"
+            f"<td>{escape(str(item.get('nasipaddress') or '—'))}</td>"
+            f"<td>{escape(str(item.get('framedipaddress') or '—'))}</td>"
+            f"<td>{display_time(item.get('acctstarttime'))}</td>"
+            f"<td>{'نشطة' if item.get('acctstoptime') is None else 'منتهية'}</td>"
+            f"<td>{display_bytes(item.get('acctinputoctets'))}</td>"
+            f"<td>{display_bytes(item.get('acctoutputoctets'))}</td></tr>"
+            for item in sessions
+        ) or "<tr><td colspan='7'>لا توجد سجلات جلسات حتى الآن</td></tr>"
+        body = f"""<section class="panel"><h1>الجلسات والاستهلاك</h1>
+<p>سجلات المحاسبة التي يستقبلها FreeRADIUS من أجهزة MikroTik. آخر 200 جلسة.</p>
+<div class="grid"><article class="card"><span>الجلسات النشطة ضمن السجلات المعروضة</span><strong>{active_count}</strong></article>
+<article class="card"><span>إجمالي السجلات المعروضة</span><strong>{len(sessions)}</strong></article></div>
+<table><tr><th>المستخدم</th><th>جهاز NAS</th><th>IP المشترك</th><th>بداية الجلسة</th><th>الحالة</th><th>التحميل</th><th>الرفع</th></tr>{rows}</table>
+<p>تعتمد دقة الحالة والاستهلاك على وصول رسائل Accounting من الراوتر إلى FreeRADIUS.</p></section>"""
+        return page(body, "الجلسات والاستهلاك")
+    except Exception:
+        return page('<section class="panel"><h1>تعذر تحميل سجلات الجلسات</h1><p>تحقق من وجود جدول radacct وتفعيل Accounting على أجهزة MikroTik.</p><a href="/">العودة إلى الرئيسية</a></section>', "الجلسات والاستهلاك")
 
 
 @app.post("/admin/update", response_class=HTMLResponse)
