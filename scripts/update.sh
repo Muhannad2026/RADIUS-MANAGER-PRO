@@ -10,7 +10,7 @@ exec >>"$LOG_FILE" 2>&1
 UPDATE_FINISHED=0
 PROGRESS_FILE="/run/radius-manager-pro-update.progress"
 progress() {
-  printf "%s|%s|%s\\n" "$1" "$2" "$3" > "$PROGRESS_FILE"
+  printf "%s|%s|%s\n" "$1" "$2" "$3" > "$PROGRESS_FILE"
   echo "PROGRESS: $1% - $2"
 }
 on_exit() {
