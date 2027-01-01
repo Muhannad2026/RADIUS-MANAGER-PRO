@@ -335,6 +335,16 @@ class PlanValidationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     radius_store._integer_value(value, field)
 
+    def test_create_and_update_plan_reject_fractional_fields_before_database_access(self):
+        with patch.object(radius_store, "connection") as connect:
+            with self.assertRaises(ValueError):
+                radius_store.save_plan("Plan A", "5M/2M", 30.5)
+            with self.assertRaises(ValueError):
+                radius_store.update_plan(7, "Plan A", "5M/2M", 30, price=10.5)
+            with self.assertRaises(ValueError):
+                radius_store.update_plan(7, "Plan A", "5M/2M", 30, devices=1.5)
+            connect.assert_not_called()
+
     def test_plan_integer_fields_accept_numeric_strings(self):
         self.assertEqual(radius_store._integer_value("30", "validity days"), 30)
         self.assertEqual(radius_store._integer_value("5000", "plan price"), 5000)
