@@ -605,7 +605,7 @@ async def api_create_invoice(request: Request):
     try:
         payload = await request.json()
         invoice_id = radius_store.create_invoice(
-            subscriber_id=int(payload["subscriber_id"]),
+            subscriber_id=int(payload.get("subscriber_id") or payload.get("subscriberId")),
             amount=payload["amount"],
             paid=payload.get("paid", 0),
             method=str(payload.get("method") or "غير محدد"),
@@ -655,6 +655,44 @@ async def api_create_plan(request: Request):
     except Exception:
         logger.exception("Plan creation API failed")
         raise HTTPException(status_code=503, detail="تعذر حفظ الباقة")
+
+
+@app.put("/api/plans/{plan_id}")
+async def api_update_plan(request: Request, plan_id: int):
+    if not require_admin(request):
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        payload = await request.json()
+        rate_limit = str(payload.get("rate_limit") or f'{payload.get("download", "5M")}/{payload.get("upload", "2M")}').strip()
+        radius_store.update_plan(
+            plan_id,
+            str(payload["name"]).strip(),
+            rate_limit,
+            int(payload.get("validity_days", payload.get("duration", 30))),
+            payload.get("price", 0),
+            str(payload.get("data_limit") or payload.get("dataLimit") or "غير محدود"),
+            int(payload.get("devices", 1)),
+        )
+        return {"ok": True, "id": plan_id}
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc) or "invalid plan data")
+    except Exception:
+        logger.exception("Plan update API failed")
+        raise HTTPException(status_code=503, detail="تعذر تحديث الباقة")
+
+
+@app.delete("/api/plans/{plan_id}")
+def api_delete_plan(request: Request, plan_id: int):
+    if not require_admin(request):
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        deleted = radius_store.delete_plan(plan_id)
+        return {"ok": True, "deleted": deleted}
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except Exception:
+        logger.exception("Plan deletion API failed")
+        raise HTTPException(status_code=503, detail="تعذر حذف الباقة")
 
 
 @app.post("/api/subscribers")
