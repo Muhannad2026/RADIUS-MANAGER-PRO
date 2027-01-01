@@ -370,3 +370,79 @@ def set_router_setup_mode(mode):
         raise
     finally:
         c.close()
+
+
+# Persistent billing records used by the original dashboard.
+def list_invoices(limit=500):
+    limit = max(1, min(int(limit), 2000))
+    c = connection()
+    try:
+        cur = c.cursor(dictionary=True)
+        cur.execute(
+            """SELECT i.id,i.subscriber_id,i.amount,i.paid,i.invoice_date,i.method,i.notes,
+                      s.username,s.full_name
+               FROM rmp_invoices i
+               JOIN rmp_subscribers s ON s.id=i.subscriber_id
+               ORDER BY i.invoice_date DESC,i.id DESC
+               LIMIT %s""",
+            (limit,),
+        )
+        return cur.fetchall()
+    finally:
+        c.close()
+
+
+def create_invoice(subscriber_id, amount, paid=0, method="غير محدد", notes=""):
+    amount = float(amount)
+    paid = float(paid)
+    if amount < 0 or paid < 0 or paid > amount:
+        raise ValueError("invalid invoice amounts")
+    if not method or len(method) > 80:
+        raise ValueError("invalid payment method")
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute(
+            """INSERT INTO rmp_invoices
+               (subscriber_id,amount,paid,invoice_date,method,notes)
+               VALUES(%s,%s,%s,CURDATE(),%s,%s)""",
+            (int(subscriber_id), amount, paid, method, (notes or "")[:500]),
+        )
+        invoice_id = cur.lastrowid
+        c.commit()
+        return invoice_id
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def record_invoice_payment(invoice_id, payment_amount):
+    payment_amount = float(payment_amount)
+    if payment_amount <= 0:
+        raise ValueError("payment must be positive")
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute(
+            "SELECT amount,paid FROM rmp_invoices WHERE id=%s FOR UPDATE",
+            (int(invoice_id),),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise ValueError("invoice not found")
+        remaining = float(row[0]) - float(row[1])
+        if payment_amount > remaining:
+            raise ValueError("payment exceeds invoice balance")
+        cur.execute(
+            "UPDATE rmp_invoices SET paid=paid+%s WHERE id=%s",
+            (payment_amount, int(invoice_id)),
+        )
+        c.commit()
+        return remaining - payment_amount
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
