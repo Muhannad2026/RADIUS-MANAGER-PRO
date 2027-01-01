@@ -962,11 +962,13 @@ async def api_update_subscriber(request: Request, subscriber_id: int):
             subscriber_id, full_name,
             int(payload.get("plan_id") or payload.get("packageId")),
             expiry, password or None, service_type,
-            phone=str(payload.get("phone") or ""),
-            router_id=payload.get("router_id") or payload.get("routerId"),
-            framed_ip=str(payload.get("ip") or payload.get("framed_ip") or ""),
-            mac_address=str(payload.get("mac") or payload.get("mac_address") or ""),
+            phone=payload.get("phone") if "phone" in payload else None,
+            router_id=payload.get("router_id") if "router_id" in payload else payload.get("routerId"),
+            framed_ip=payload.get("ip") if "ip" in payload else payload.get("framed_ip"),
+            mac_address=payload.get("mac") if "mac" in payload else payload.get("mac_address"),
         )
+        if "status" in payload:
+            radius_store.set_subscriber_enabled(subscriber_id, str(payload["status"]) != "disabled")
         return {"ok": True, "id": subscriber_id}
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc) or "invalid subscriber data")
