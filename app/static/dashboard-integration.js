@@ -105,6 +105,7 @@
     }
     saveDB();
     originalSwitchPage(currentPage || "dashboard");
+    if ((currentPage || "dashboard") === "dashboard") mountDashboardUpdateNotice();
   }
 
   function applyAccessRules() {
