@@ -62,6 +62,10 @@ git pull --ff-only origin "$BRANCH"
 
 # Keep the web application unprivileged. Only the root-owned helper may
 # start the updater or restart FreeRADIUS, with fixed allow-listed actions.
+if ! command -v sudo >/dev/null 2>&1; then
+  apt-get update
+  apt-get install -y sudo
+fi
 if ! id -u rmpapp >/dev/null 2>&1; then
   useradd --system --home-dir /var/lib/radius-manager-pro --shell /usr/sbin/nologin rmpapp
 fi
