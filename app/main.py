@@ -1366,9 +1366,13 @@ def api_live_router_status(request: Request):
                 item.update({
                     "status": "online",
                     "identity": snapshot["identity"],
+                    "model": snapshot["model"],
                     "version": snapshot["version"],
                     "uptime": snapshot["uptime"],
                     "cpu_load": snapshot["cpu_load"],
+                    "cpu": snapshot["cpu_load"],
+                    "ram": snapshot["ram_used"],
+                    "ram_used": snapshot["ram_used"],
                     "free_memory": snapshot["free_memory"],
                     "pppoe_active": snapshot["pppoe_active"],
                     "hotspot_active": snapshot["hotspot_active"],
