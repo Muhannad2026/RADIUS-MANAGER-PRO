@@ -420,8 +420,10 @@ def list_subscriber_usage():
             reset_at = subscriber.get("usage_reset_at")
             cur.execute(
                 """SELECT COALESCE(SUM(
-                          COALESCE(acctinputgigawords,0)*4294967296 + COALESCE(acctinputoctets,0)
-                        + COALESCE(acctoutputgigawords,0)*4294967296 + COALESCE(acctoutputoctets,0)
+                          CAST(COALESCE(acctinputgigawords,0) AS DECIMAL(30,0))*4294967296
+                        + CAST(COALESCE(acctinputoctets,0) AS DECIMAL(30,0))
+                        + CAST(COALESCE(acctoutputgigawords,0) AS DECIMAL(30,0))*4294967296
+                        + CAST(COALESCE(acctoutputoctets,0) AS DECIMAL(30,0))
                        ),0) AS used_bytes
                    FROM radacct
                    WHERE username=%s AND acctstarttime >= %s""",
@@ -444,16 +446,31 @@ def list_over_limit_subscribers():
 
 
 def reset_subscriber_usage(subscriber_id):
-    """Start a new accounting period after the previous RouterOS session is cleared."""
+    """Start a new accounting period only after FreeRADIUS has closed old sessions."""
     c = connection()
     try:
-        cur = c.cursor()
+        cur = c.cursor(dictionary=True)
+        cur.execute(
+            "SELECT username FROM rmp_subscribers WHERE id=%s FOR UPDATE",
+            (subscriber_id,),
+        )
+        subscriber = cur.fetchone()
+        if not subscriber:
+            raise ValueError("subscriber not found")
+        cur.execute(
+            "SELECT COUNT(*) AS active_sessions FROM radacct "
+            "WHERE username=%s AND acctstoptime IS NULL",
+            (subscriber["username"],),
+        )
+        active_sessions = int(cur.fetchone()["active_sessions"] or 0)
+        if active_sessions:
+            raise RuntimeError(
+                "لا يمكن تصفير الاستهلاك قبل وصول سجل إيقاف الجلسة إلى FreeRADIUS"
+            )
         cur.execute(
             "UPDATE rmp_subscribers SET usage_reset_at=NOW() WHERE id=%s",
             (subscriber_id,),
         )
-        if cur.rowcount == 0:
-            raise ValueError("subscriber not found")
         c.commit()
     except Exception:
         c.rollback()
