@@ -1,5 +1,6 @@
 import unittest
 from datetime import datetime
+from decimal import Decimal
 from unittest.mock import patch
 
 from app import radius_store
@@ -219,6 +220,70 @@ class DataLimitParsingTests(unittest.TestCase):
         update = next(query for query, _ in conn.cur.calls if "usage_reset_at=NOW()" in query)
         self.assertIn("enabled=1", update)
         self.assertTrue(any("INSERT INTO rmp_invoices" in query for query, _ in conn.cur.calls))
+
+
+
+class InvoiceMoneyTests(unittest.TestCase):
+    def test_money_amount_uses_two_decimal_places_and_rejects_non_finite_values(self):
+        self.assertEqual(radius_store._money_amount("10.235", "amount"), Decimal("10.24"))
+        for value in ("NaN", "Infinity", "not-a-number", None):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    radius_store._money_amount(value, "amount")
+
+    def test_create_invoice_passes_decimal_values_to_database(self):
+        class Cursor:
+            lastrowid = 44
+            def __init__(self):
+                self.calls = []
+            def execute(self, query, params=None):
+                self.calls.append((query, params))
+        class Connection:
+            def __init__(self):
+                self.cur = Cursor()
+                self.committed = False
+            def cursor(self):
+                return self.cur
+            def commit(self):
+                self.committed = True
+            def rollback(self):
+                pass
+            def close(self):
+                pass
+        conn = Connection()
+        with patch.object(radius_store, "connection", return_value=conn):
+            invoice_id = radius_store.create_invoice(7, "100.10", "20.05")
+        self.assertEqual(invoice_id, 44)
+        self.assertTrue(conn.committed)
+        params = conn.cur.calls[0][1]
+        self.assertEqual(params[1:3], (Decimal("100.10"), Decimal("20.05")))
+
+    def test_payment_uses_decimal_arithmetic(self):
+        class Cursor:
+            def __init__(self):
+                self.calls = []
+            def execute(self, query, params=None):
+                self.calls.append((query, params))
+            def fetchone(self):
+                return (Decimal("100.10"), Decimal("20.05"))
+        class Connection:
+            def __init__(self):
+                self.cur = Cursor()
+                self.committed = False
+            def cursor(self):
+                return self.cur
+            def commit(self):
+                self.committed = True
+            def rollback(self):
+                pass
+            def close(self):
+                pass
+        conn = Connection()
+        with patch.object(radius_store, "connection", return_value=conn):
+            remaining = radius_store.record_invoice_payment(9, "30.05")
+        self.assertEqual(remaining, 50.0)
+        self.assertEqual(conn.cur.calls[1][1], (Decimal("30.05"), 9))
+        self.assertTrue(conn.committed)
 
 
 if __name__ == "__main__":
