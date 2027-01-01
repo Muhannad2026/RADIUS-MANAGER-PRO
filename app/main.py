@@ -1065,7 +1065,7 @@ async def api_update_subscriber(request: Request, subscriber_id: int):
         return {"ok": True, "id": subscriber_id}
     except RouterOSError as exc:
         logger.warning("Subscriber update blocked because router state is unknown for %s: %s", subscriber_id, type(exc).__name__)
-        raise HTTPException(status_code=502, detail="تعذر التأكد من فصل جلسة المشترك؛ لم يتم تغيير إعدادات الخدمة")
+        raise HTTPException(status_code=502, detail="تعذر التأكد من فصل الجلسة من الراوتر؛ قد تكون بعض التعديلات قد حُفظت")
     except RuntimeError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     except (KeyError, TypeError, ValueError) as exc:
