@@ -1075,6 +1075,10 @@ def api_delete_subscriber(request: Request, subscriber_id: int):
     if not require_roles(request, ["admin"]):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
+        try:
+            disconnect_subscriber_session(subscriber_id)
+        except Exception:
+            logger.exception("Subscriber deletion requested but live disconnect failed for %s", subscriber_id)
         radius_store.delete_subscriber(subscriber_id)
         return {"ok": True, "id": subscriber_id}
     except ValueError as exc:
