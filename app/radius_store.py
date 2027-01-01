@@ -271,15 +271,21 @@ def list_nas():
 def save_nas(nasname, shortname, secret, description="", nas_type="other"):
     if not secret or len(secret) > 60:
         raise ValueError("RADIUS secret must be 1-60 characters")
+    if not str(nasname).strip() or len(str(nasname)) > 128:
+        raise ValueError("invalid NAS address")
+    if not str(shortname).strip() or len(str(shortname)) > 64:
+        raise ValueError("invalid NAS name")
     c = connection()
     try:
         cur = c.cursor()
         cur.execute(
             "INSERT INTO nas (nasname,shortname,type,ports,secret,server,community,description) "
             "VALUES (%s,%s,%s,0,%s,'', '',%s)",
-            (nasname, shortname, nas_type, secret, description),
+            (nasname.strip(), shortname.strip(), nas_type, secret, (description or "")[:255]),
         )
+        nas_id = cur.lastrowid
         c.commit()
+        return nas_id
     except Exception:
         c.rollback()
         raise
