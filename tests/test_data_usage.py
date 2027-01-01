@@ -75,5 +75,74 @@ class DataLimitParsingTests(unittest.TestCase):
         self.assertEqual(params, ("subscriber1", "2027-01-01 00:00:00"))
 
 
+    def test_usage_reset_refuses_while_accounting_session_is_open(self):
+        class Cursor:
+            def __init__(self):
+                self.calls = []
+                self.rows = [
+                    {"username": "subscriber1"},
+                    {"active_sessions": 1},
+                ]
+            def execute(self, query, params=None):
+                self.calls.append((query, params))
+            def fetchone(self):
+                return self.rows.pop(0)
+
+        class Connection:
+            def __init__(self):
+                self.cur = Cursor()
+                self.committed = False
+                self.rolled_back = False
+            def cursor(self, dictionary=False):
+                return self.cur
+            def commit(self):
+                self.committed = True
+            def rollback(self):
+                self.rolled_back = True
+            def close(self):
+                pass
+
+        conn = Connection()
+        with patch.object(radius_store, "connection", return_value=conn):
+            with self.assertRaises(RuntimeError):
+                radius_store.reset_subscriber_usage(7)
+        self.assertFalse(conn.committed)
+        self.assertTrue(conn.rolled_back)
+        self.assertIn("acctstoptime IS NULL", conn.cur.calls[1][0])
+
+    def test_usage_reset_succeeds_after_accounting_session_is_closed(self):
+        class Cursor:
+            def __init__(self):
+                self.calls = []
+                self.rows = [
+                    {"username": "subscriber1"},
+                    {"active_sessions": 0},
+                ]
+                self.rowcount = 1
+            def execute(self, query, params=None):
+                self.calls.append((query, params))
+            def fetchone(self):
+                return self.rows.pop(0)
+
+        class Connection:
+            def __init__(self):
+                self.cur = Cursor()
+                self.committed = False
+            def cursor(self, dictionary=False):
+                return self.cur
+            def commit(self):
+                self.committed = True
+            def rollback(self):
+                pass
+            def close(self):
+                pass
+
+        conn = Connection()
+        with patch.object(radius_store, "connection", return_value=conn):
+            radius_store.reset_subscriber_usage(7)
+        self.assertTrue(conn.committed)
+        self.assertIn("usage_reset_at=NOW()", conn.cur.calls[2][0])
+
+
 if __name__ == "__main__":
     unittest.main()
