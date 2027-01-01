@@ -528,7 +528,13 @@ def update_system_status(request: Request):
             ["systemctl", "is-active", "radius-manager-pro-update.service"],
             capture_output=True, text=True, timeout=3, check=False
         )
-        active = active_result.stdout.strip() == "active"
+        active_state_result = subprocess.run(
+            ["systemctl", "show", "--property=ActiveState", "--value",
+             "radius-manager-pro-update.service"],
+            capture_output=True, text=True, timeout=3, check=False
+        )
+        active_state = active_state_result.stdout.strip()
+        active = active_state in {"active", "activating", "reloading", "deactivating"}
         if active:
             status = "running"
         elif latest_complete >= 0 and latest_complete > latest_failure and latest_complete > latest_start:
