@@ -323,5 +323,22 @@ class SubscriberServiceChangeTests(unittest.TestCase):
         self.assertIn("acctstoptime IS NULL", conn.cur.calls[1][0])
 
 
+
+class PlanValidationTests(unittest.TestCase):
+    def test_quota_conversion_preserves_decimal_precision(self):
+        self.assertEqual(radius_store._data_limit_bytes("0.1GB"), 100_000_000)
+        self.assertEqual(radius_store._data_limit_bytes("1.25GiB"), 1_342_177_280)
+
+    def test_plan_integer_fields_reject_fractional_values(self):
+        for value, field in ((2.5, "plan price"), (1.2, "device count"), (30.5, "validity days")):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    radius_store._integer_value(value, field)
+
+    def test_plan_integer_fields_accept_numeric_strings(self):
+        self.assertEqual(radius_store._integer_value("30", "validity days"), 30)
+        self.assertEqual(radius_store._integer_value("5000", "plan price"), 5000)
+
+
 if __name__ == "__main__":
     unittest.main()
