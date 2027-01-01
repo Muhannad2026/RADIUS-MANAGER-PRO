@@ -57,10 +57,22 @@ def _data_limit_bytes(value):
     return total
 
 
+def _integer_value(value, field_name):
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(f"invalid {field_name}")
+    if not number.is_finite() or number != number.to_integral_value():
+        raise ValueError(f"{field_name} must be a whole number")
+    return int(number)
+
+
 def save_plan(name, rate_limit, validity_days, price=0, data_limit="غير محدود", devices=1):
     name = str(name or "").strip()
     rate_limit = str(rate_limit or "").strip()
-    validity_days, price, devices = int(validity_days), int(price), int(devices)
+    validity_days = _integer_value(validity_days, "validity days")
+    price = _integer_value(price, "plan price")
+    devices = _integer_value(devices, "device count")
     data_limit = str(data_limit or "غير محدود").strip()
     if not name or len(name) > 80 or not rate_limit or len(rate_limit) > 64:
         raise ValueError("invalid plan details")
