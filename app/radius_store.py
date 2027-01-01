@@ -65,6 +65,64 @@ def save_plan(name, rate_limit, validity_days, price=0, data_limit="غير مح�
         c.close()
 
 
+def update_plan(plan_id, name, rate_limit, validity_days, price=0, data_limit="غير محدود", devices=1):
+    if not name or len(name) > 80 or not rate_limit or len(rate_limit) > 64:
+        raise ValueError("invalid plan details")
+    if not 1 <= int(validity_days) <= 3650 or int(price) < 0 or not 1 <= int(devices) <= 1000:
+        raise ValueError("invalid plan limits")
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute("SELECT radius_group FROM rmp_plans WHERE id=%s", (plan_id,))
+        row = cur.fetchone()
+        if not row:
+            raise ValueError("plan not found")
+        group_name = row[0] or f"plan_{plan_id}"
+        cur.execute(
+            """UPDATE rmp_plans
+               SET name=%s,rate_limit=%s,validity_days=%s,price=%s,data_limit=%s,devices=%s,radius_group=%s
+               WHERE id=%s""",
+            (name, rate_limit, validity_days, price, data_limit, devices, group_name, plan_id),
+        )
+        cur.execute(
+            """INSERT INTO radgroupreply(groupname,attribute,op,value)
+               VALUES(%s,'Mikrotik-Rate-Limit',':=',%s)
+               ON DUPLICATE KEY UPDATE value=VALUES(value),op=VALUES(op)""",
+            (group_name, rate_limit),
+        )
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def delete_plan(plan_id):
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute("SELECT radius_group FROM rmp_plans WHERE id=%s", (plan_id,))
+        row = cur.fetchone()
+        if not row:
+            return False
+        cur.execute("SELECT COUNT(*) FROM rmp_subscribers WHERE plan_id=%s", (plan_id,))
+        if int(cur.fetchone()[0]) > 0:
+            raise ValueError("لا يمكن حذف باقة مرتبطة بمشتركين")
+        if row[0]:
+            cur.execute("DELETE FROM radgroupreply WHERE groupname=%s", (row[0],))
+            cur.execute("DELETE FROM radgroupcheck WHERE groupname=%s", (row[0],))
+        cur.execute("DELETE FROM rmp_plans WHERE id=%s", (plan_id,))
+        deleted = cur.rowcount > 0
+        c.commit()
+        return deleted
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
 def list_subscribers():
     c = connection()
     try:
