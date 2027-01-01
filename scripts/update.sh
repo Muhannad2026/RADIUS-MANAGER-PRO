@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 
 APP_DIR="/opt/radius-manager-pro"
+ENV_FILE="/etc/radius-manager-pro.env"
 LOG_FILE="/var/log/radius-manager-pro-update.log"
 BRANCH="${RMP_UPDATE_BRANCH:-feature/pppoe-hotspot-real-integration}"
 
@@ -104,7 +105,6 @@ progress 35 "تحديث قاعدة البيانات" running
 
 # Keep the application TCP connection (127.0.0.1) and FreeRADIUS localhost
 # connection authorized with the same password from the protected env file.
-ENV_FILE="/etc/radius-manager-pro.env"
 if [[ ! -r "$ENV_FILE" ]]; then
   echo "ERROR: environment file not readable: $ENV_FILE"
   exit 1
