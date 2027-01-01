@@ -711,7 +711,7 @@ def renew_subscriber_with_invoice(subscriber_id):
             "DELETE FROM radcheck WHERE username=%s AND attribute='Auth-Type'",
             (row["username"],),
         )
-        amount = float(row.get("price") or 0)
+        amount = _money_amount(row.get("price") or 0, "invoice amount")
         invoice_id = None
         if amount > 0:
             cur.execute(
@@ -721,7 +721,7 @@ def renew_subscriber_with_invoice(subscriber_id):
             )
             invoice_id = cur.lastrowid
         c.commit()
-        return {"expires_at": new_expiry, "invoice_id": invoice_id, "invoice_amount": amount}
+        return {"expires_at": new_expiry, "invoice_id": invoice_id, "invoice_amount": float(amount)}
     except Exception:
         c.rollback()
         raise
