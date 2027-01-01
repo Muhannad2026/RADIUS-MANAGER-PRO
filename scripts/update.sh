@@ -25,6 +25,29 @@ fi
 
 git fetch --prune origin "$BRANCH"
 git pull --ff-only origin "$BRANCH"
+
+# Keep the application TCP connection (127.0.0.1) and FreeRADIUS localhost
+# connection authorized with the same password from the protected env file.
+ENV_FILE="/etc/radius-manager-pro.env"
+if [[ ! -r "$ENV_FILE" ]]; then
+  echo "ERROR: environment file not readable: $ENV_FILE"
+  exit 1
+fi
+set -a
+. "$ENV_FILE"
+set +a
+: "${RMP_RADIUS_DB_PASSWORD:?RMP_RADIUS_DB_PASSWORD is required}"
+DB_USER="${RMP_RADIUS_DB_USER:-radiusapp}"
+mysql -uroot <<SQL
+CREATE DATABASE IF NOT EXISTS radius CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS '${DB_USER}'@'localhost' IDENTIFIED BY '${RMP_RADIUS_DB_PASSWORD}';
+ALTER USER '${DB_USER}'@'localhost' IDENTIFIED BY '${RMP_RADIUS_DB_PASSWORD}';
+CREATE USER IF NOT EXISTS '${DB_USER}'@'127.0.0.1' IDENTIFIED BY '${RMP_RADIUS_DB_PASSWORD}';
+ALTER USER '${DB_USER}'@'127.0.0.1' IDENTIFIED BY '${RMP_RADIUS_DB_PASSWORD}';
+GRANT ALL PRIVILEGES ON radius.* TO '${DB_USER}'@'localhost';
+GRANT ALL PRIVILEGES ON radius.* TO '${DB_USER}'@'127.0.0.1';
+FLUSH PRIVILEGES;
+SQL
 "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
 freeradius -XC
 systemctl restart freeradius
