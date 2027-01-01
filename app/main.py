@@ -21,7 +21,7 @@ SESSION_SECRET = os.getenv("RMP_SESSION_SECRET", "")
 logger = logging.getLogger("radius_manager_pro")
 
 app = FastAPI(title="RADIUS MANAGER PRO")
-app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET or secrets.token_urlsafe(48), https_only=os.getenv("RMP_COOKIE_SECURE", "true").lower() == "true", same_site="lax")
+app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET or secrets.token_urlsafe(48), https_only=os.getenv("RMP_COOKIE_SECURE", "true").lower() == "true", same_site="lax", max_age=8 * 60 * 60)
 
 
 def db():
