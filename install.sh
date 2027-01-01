@@ -38,7 +38,7 @@ fi
 set -a
 . "$ENV_FILE"
 set +a
-: "\${RMP_RADIUS_DB_PASSWORD:?RMP_RADIUS_DB_PASSWORD is required}"
+: "${RMP_RADIUS_DB_PASSWORD:?RMP_RADIUS_DB_PASSWORD is required}"
 systemctl enable --now mariadb
 mysql -uroot <<SQL
 CREATE DATABASE IF NOT EXISTS radius CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
