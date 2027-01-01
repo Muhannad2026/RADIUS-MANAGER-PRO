@@ -713,10 +713,10 @@ async def api_create_subscriber(request: Request):
             raise ValueError("invalid subscriber details")
         radius_store.save_subscriber(
             username, password, full_name, plan_id, expiry, service_type,
-            phone=str(payload.get("phone") or ""),
-            router_id=payload.get("router_id") or payload.get("routerId"),
-            framed_ip=str(payload.get("ip") or payload.get("framed_ip") or ""),
-            mac_address=str(payload.get("mac") or payload.get("mac_address") or ""),
+            phone=payload.get("phone") if "phone" in payload else None,
+            router_id=payload.get("router_id") if "router_id" in payload else payload.get("routerId"),
+            framed_ip=payload.get("ip") if "ip" in payload else payload.get("framed_ip"),
+            mac_address=payload.get("mac") if "mac" in payload else payload.get("mac_address"),
         )
         return JSONResponse({"ok": True}, status_code=201)
     except (KeyError, TypeError, ValueError) as exc:
