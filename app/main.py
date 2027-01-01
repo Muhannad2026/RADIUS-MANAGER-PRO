@@ -1056,16 +1056,20 @@ def api_renew_subscriber(request: Request, subscriber_id: int):
         result = radius_store.renew_subscriber_with_invoice(subscriber_id)
         # Start a clean accounting session for the renewed usage period.
         disconnected = False
+        usage_reset = False
         try:
             disconnected = disconnect_subscriber_session(subscriber_id)
+            radius_store.reset_subscriber_usage(subscriber_id)
+            usage_reset = True
         except Exception:
-            logger.exception("Renewed subscriber but could not reset its live accounting session: %s", subscriber_id)
+            logger.exception("Renewed subscriber but could not safely reset its accounting period: %s", subscriber_id)
         return {
             "ok": True,
             "expires_at": result["expires_at"].isoformat(sep=" "),
             "invoice_id": result["invoice_id"],
             "invoice_amount": result["invoice_amount"],
             "session_reset": bool(disconnected),
+            "usage_reset": usage_reset,
         }
     except Exception:
         logger.exception("Subscriber renewal API failed")
