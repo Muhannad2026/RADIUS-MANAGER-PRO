@@ -88,9 +88,12 @@ def update_plan(plan_id, name, rate_limit, validity_days, price=0, data_limit="Ø
             (name, rate_limit, validity_days, price, data_limit, devices, group_name, plan_id),
         )
         cur.execute(
+            "DELETE FROM radgroupreply WHERE groupname=%s AND attribute='Mikrotik-Rate-Limit'",
+            (group_name,),
+        )
+        cur.execute(
             """INSERT INTO radgroupreply(groupname,attribute,op,value)
-               VALUES(%s,'Mikrotik-Rate-Limit',':=',%s)
-               ON DUPLICATE KEY UPDATE value=VALUES(value),op=VALUES(op)""",
+               VALUES(%s,'Mikrotik-Rate-Limit',':=',%s)""",
             (group_name, rate_limit),
         )
         c.commit()
