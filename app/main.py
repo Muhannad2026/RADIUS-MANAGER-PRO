@@ -1020,19 +1020,40 @@ async def api_update_subscriber(request: Request, subscriber_id: int):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
         payload = await request.json()
+        current = next(
+            (item for item in radius_store.list_subscribers() if int(item["id"]) == subscriber_id),
+            None,
+        )
+        if current is None:
+            raise ValueError("subscriber not found")
         full_name = str(payload.get("full_name") or payload.get("fullName") or "").strip()
         expiry = datetime.fromisoformat(str(payload.get("expires_at") or payload.get("endDate")))
         password = str(payload.get("password") or "")
-        service_type = str(payload.get("service_type") or payload.get("type") or "pppoe").lower()
-        service_type = "hotspot" if service_type == "hotspot" else service_type
+        service_type = str(
+            payload.get("service_type") or payload.get("type") or current.get("service_type") or "pppoe"
+        ).lower()
+        if service_type not in ("pppoe", "hotspot"):
+            raise ValueError("invalid service type")
         if not full_name or len(full_name) > 120 or (password and len(password) < 8) or expiry <= datetime.now():
             raise ValueError("invalid subscriber details")
+        router_was_supplied = "router_id" in payload or "routerId" in payload
+        requested_router_id = payload.get("router_id") if "router_id" in payload else payload.get("routerId")
+        old_router_id = current.get("router_id")
+        router_changed = (
+            router_was_supplied and requested_router_id is not None
+            and (old_router_id is None or int(requested_router_id) != int(old_router_id))
+        )
+        service_changed = service_type != (current.get("service_type") or "pppoe")
+        if service_changed or router_changed:
+            # Disconnect through the subscriber's current router/service before
+            # changing its RADIUS identity or management target.
+            disconnect_subscriber_session(subscriber_id)
         radius_store.update_subscriber(
             subscriber_id, full_name,
             int(payload.get("plan_id") or payload.get("packageId")),
             expiry, password or None, service_type,
             phone=payload.get("phone") if "phone" in payload else None,
-            router_id=payload.get("router_id") if "router_id" in payload else payload.get("routerId"),
+            router_id=requested_router_id if router_was_supplied else None,
             framed_ip=payload.get("ip") if "ip" in payload else payload.get("framed_ip"),
             mac_address=payload.get("mac") if "mac" in payload else payload.get("mac_address"),
         )
@@ -1040,13 +1061,13 @@ async def api_update_subscriber(request: Request, subscriber_id: int):
             enabled = str(payload["status"]) != "disabled"
             radius_store.set_subscriber_enabled(subscriber_id, enabled)
             if not enabled:
-                # Keep the account rejected in RADIUS, and report clearly if a
-                # live session cannot be confirmed/disconnected on its router.
                 disconnect_subscriber_session(subscriber_id)
         return {"ok": True, "id": subscriber_id}
     except RouterOSError as exc:
-        logger.warning("Subscriber disabled but live disconnect is pending for %s: %s", subscriber_id, type(exc).__name__)
-        raise HTTPException(status_code=502, detail="تم إيقاف تسجيل الدخول، لكن تعذر تأكيد فصل الجلسة الحالية من الراوتر")
+        logger.warning("Subscriber update blocked because router state is unknown for %s: %s", subscriber_id, type(exc).__name__)
+        raise HTTPException(status_code=502, detail="تعذر التأكد من فصل جلسة المشترك؛ لم يتم تغيير إعدادات الخدمة")
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc) or "invalid subscriber data")
     except Exception:
