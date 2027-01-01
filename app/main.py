@@ -547,7 +547,20 @@ def update_system_status(request: Request):
             status = "failed"
         else:
             status = "unknown"
-        return {"status": status, "log": "\n".join(log_lines[-80:])}
+        progress_path = Path("/run/radius-manager-pro-update.progress")
+        progress = {"percent": 0, "stage": "بانتظار بدء التحديث"}
+        if progress_path.is_file():
+            try:
+                parts = progress_path.read_text(encoding="utf-8").strip().split("|", 2)
+                if len(parts) == 3:
+                    progress = {"percent": max(0, min(100, int(parts[0]))), "stage": parts[1]}
+            except (OSError, ValueError):
+                pass
+        if status == "success":
+            progress = {"percent": 100, "stage": "اكتمل التحديث بنجاح"}
+        elif status == "failed":
+            progress["stage"] = "فشل التحديث"
+        return {"status": status, "percent": progress["percent"], "stage": progress["stage"]}
     except (OSError, subprocess.SubprocessError):
         logger.exception("Could not read update status")
         return JSONResponse({"status": "unknown", "log": "تعذر قراءة حالة التحديث."}, status_code=200)
