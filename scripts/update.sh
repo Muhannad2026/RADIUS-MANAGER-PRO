@@ -99,6 +99,8 @@ sleep 3
 systemctl restart radius-manager-pro
 progress 96 "التحقق من اكتمال التشغيل" running
 
+echo "2.6.0" > "$APP_DIR/.installed-version"
+chmod 0644 "$APP_DIR/.installed-version"
 echo "===== Update completed: $(date -Is) ====="
 UPDATE_FINISHED=1
 progress 100 "اكتمل التحديث بنجاح" success
