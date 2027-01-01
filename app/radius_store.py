@@ -45,26 +45,30 @@ def _data_limit_bytes(value):
     match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(b|kb|kib|mb|mib|gb|gib|tb|tib)?", text)
     if not match:
         raise ValueError("حد البيانات يجب أن يكون مثل 50GB أو غير محدود")
-    amount = float(match.group(1))
+    amount = Decimal(match.group(1))
     unit = match.group(2) or "b"
     powers = {
         "b": 1, "kb": 1000, "mb": 1000 ** 2, "gb": 1000 ** 3, "tb": 1000 ** 4,
         "kib": 1024, "mib": 1024 ** 2, "gib": 1024 ** 3, "tib": 1024 ** 4,
     }
-    total = int(amount * powers[unit])
+    total = int(amount * Decimal(powers[unit]))
     if total <= 0 or total > 2 ** 63 - 1:
         raise ValueError("حد البيانات خارج النطاق المسموح")
     return total
 
 
 def save_plan(name, rate_limit, validity_days, price=0, data_limit="غير محدود", devices=1):
+    name = str(name or "").strip()
+    rate_limit = str(rate_limit or "").strip()
+    validity_days, price, devices = int(validity_days), int(price), int(devices)
+    data_limit = str(data_limit or "غير محدود").strip()
     if not name or len(name) > 80 or not rate_limit or len(rate_limit) > 64:
         raise ValueError("invalid plan details")
-    if int(validity_days) < 1 or int(validity_days) > 3650:
+    if not 1 <= validity_days <= 3650:
         raise ValueError("invalid plan validity")
-    if int(price) < 0 or int(devices) < 1 or int(devices) > 1000:
+    if price < 0 or not 1 <= devices <= 1000:
         raise ValueError("invalid plan price or device count")
-    data_bytes = _data_limit_bytes(data_limit)
+    _data_limit_bytes(data_limit)
     c = connection()
     try:
         cur = c.cursor()
@@ -96,11 +100,15 @@ def save_plan(name, rate_limit, validity_days, price=0, data_limit="غير مح�
 
 
 def update_plan(plan_id, name, rate_limit, validity_days, price=0, data_limit="غير محدود", devices=1):
+    name = str(name or "").strip()
+    rate_limit = str(rate_limit or "").strip()
+    validity_days, price, devices = int(validity_days), int(price), int(devices)
+    data_limit = str(data_limit or "غير محدود").strip()
     if not name or len(name) > 80 or not rate_limit or len(rate_limit) > 64:
         raise ValueError("invalid plan details")
-    if not 1 <= int(validity_days) <= 3650 or int(price) < 0 or not 1 <= int(devices) <= 1000:
+    if not 1 <= validity_days <= 3650 or price < 0 or not 1 <= devices <= 1000:
         raise ValueError("invalid plan limits")
-    data_bytes = _data_limit_bytes(data_limit)
+    _data_limit_bytes(data_limit)
     c = connection()
     try:
         cur = c.cursor()
