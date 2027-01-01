@@ -6,7 +6,7 @@ import sqlite3
 import subprocess
 from pathlib import Path
 
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -445,36 +445,65 @@ def dashboard_data(request: Request):
         sessions = radius_store.list_sessions(500)
 
         def iso(value):
-            return value.isoformat(sep=" ") if hasattr(value, "isoformat") else (str(value) if value is not None else None)
+            if value is None:
+                return None
+            if hasattr(value, "isoformat"):
+                try:
+                    return value.isoformat(sep=" ")
+                except TypeError:
+                    return value.isoformat()
+            return str(value)
 
+        active_usernames = {
+            str(item.get("username") or "")
+            for item in sessions
+            if item.get("acctstoptime") is None
+        }
+        now = datetime.now()
         plan_rows = [{
             "id": int(p["id"]), "name": p["name"], "rate_limit": p["rate_limit"],
             "validity_days": int(p["validity_days"])
         } for p in plans]
-        subscriber_rows = [{
-            "id": int(s["id"]), "username": s["username"], "full_name": s["full_name"],
-            "plan_id": int(s["plan_id"]) if s.get("plan_id") is not None else None,
-            "plan_name": s.get("plan_name") or "غير محدد",
-            "expires_at": iso(s.get("expires_at")), "enabled": bool(s.get("enabled")),
-            "service_type": s.get("service_type") or "pppoe"
-        } for s in subscribers]
+        subscriber_rows = []
+        for s in subscribers:
+            expiry = s.get("expires_at")
+            enabled = bool(s.get("enabled"))
+            expired = bool(expiry and expiry < now)
+            username = str(s.get("username") or "")
+            subscriber_rows.append({
+                "id": int(s["id"]), "username": username, "full_name": s["full_name"],
+                "plan_id": int(s["plan_id"]) if s.get("plan_id") is not None else None,
+                "plan_name": s.get("plan_name") or "غير محدد",
+                "expires_at": iso(expiry), "enabled": enabled,
+                "status": "disabled" if not enabled else ("expired" if expired else "active"),
+                "online": username in active_usernames,
+                "service_type": s.get("service_type") or "pppoe"
+            })
         router_rows = [{
             "id": int(r["id"]), "name": r["shortname"], "ip": r["nasname"],
-            "configured": bool(r.get("rest_url")), "api_username": r.get("api_username")
+            "configured": bool(r.get("rest_url")),
+            "status": "configured" if r.get("rest_url") else "unconfigured",
+            "api_username": r.get("api_username")
         } for r in routers]
         session_rows = [{
             "id": int(s["radacctid"]), "username": s["username"],
             "nas_ip": s.get("nasipaddress"), "framed_ip": s.get("framedipaddress"),
             "started": iso(s.get("acctstarttime")), "updated": iso(s.get("acctupdatetime")),
             "stopped": iso(s.get("acctstoptime")), "session_seconds": s.get("acctsessiontime"),
-            "input_octets": s.get("acctinputoctets"), "output_octets": s.get("acctoutputoctets")
+            "input_octets": int(s.get("acctinputoctets") or 0),
+            "output_octets": int(s.get("acctoutputoctets") or 0)
         } for s in sessions]
         return {
             "source": "freeradius-mariadb",
             "services": {"freeradius": service_state("freeradius"), "mariadb": service_state("mariadb")},
             "plans": plan_rows, "subscribers": subscriber_rows,
             "routers": router_rows, "accounting_sessions": session_rows,
-            "invoices": [], "users": []
+            "invoices": [], "users": [],
+            "capabilities": {
+                "plans": "live", "subscribers": "live", "routers": "nas_registry",
+                "accounting_sessions": "live", "router_live_status": "requires_routeros_api",
+                "invoices": "not_implemented", "users": "not_implemented"
+            }
         }
     except Exception:
         logger.exception("Dashboard data API failed")
@@ -483,7 +512,6 @@ def dashboard_data(request: Request):
 
 # RouterOS live management. Credentials are decrypted only inside this server process.
 from app.routeros import RouterOSClient, RouterOSError
-from fastapi import HTTPException
 
 
 
