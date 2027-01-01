@@ -982,7 +982,13 @@ async def api_update_subscriber(request: Request, subscriber_id: int):
             mac_address=payload.get("mac") if "mac" in payload else payload.get("mac_address"),
         )
         if "status" in payload:
-            radius_store.set_subscriber_enabled(subscriber_id, str(payload["status"]) != "disabled")
+            enabled = str(payload["status"]) != "disabled"
+            radius_store.set_subscriber_enabled(subscriber_id, enabled)
+            if not enabled:
+                try:
+                    disconnect_subscriber_session(subscriber_id)
+                except Exception:
+                    logger.exception("Subscriber disabled but live disconnect failed for %s", subscriber_id)
         return {"ok": True, "id": subscriber_id}
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc) or "invalid subscriber data")
