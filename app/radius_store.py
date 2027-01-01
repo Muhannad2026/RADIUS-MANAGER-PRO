@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import secrets
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from app.routeros import encrypt_password, decrypt_password
 import mysql.connector
 from mysql.connector import pooling
@@ -785,9 +786,19 @@ def list_invoices(limit=500):
         c.close()
 
 
+def _money_amount(value, field_name):
+    try:
+        amount = Decimal(str(value)).quantize(Decimal("0.01"))
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(f"invalid {field_name}")
+    if not amount.is_finite():
+        raise ValueError(f"invalid {field_name}")
+    return amount
+
+
 def create_invoice(subscriber_id, amount, paid=0, method="غير محدد", notes=""):
-    amount = float(amount)
-    paid = float(paid)
+    amount = _money_amount(amount, "invoice amount")
+    paid = _money_amount(paid, "paid amount")
     if amount < 0 or paid < 0 or paid > amount:
         raise ValueError("invalid invoice amounts")
     if not method or len(method) > 80:
@@ -813,7 +824,7 @@ def create_invoice(subscriber_id, amount, paid=0, method="غير محدد", note
 
 def record_invoice_payment(invoice_id, payment_amount=None):
     if payment_amount is not None:
-        payment_amount = float(payment_amount)
+        payment_amount = _money_amount(payment_amount, "payment amount")
         if payment_amount <= 0:
             raise ValueError("payment must be positive")
     c = connection()
@@ -826,7 +837,7 @@ def record_invoice_payment(invoice_id, payment_amount=None):
         row = cur.fetchone()
         if not row:
             raise ValueError("invoice not found")
-        remaining = float(row[0]) - float(row[1])
+        remaining = Decimal(str(row[0])) - Decimal(str(row[1]))
         amount_to_pay = remaining if payment_amount is None else payment_amount
         if amount_to_pay <= 0:
             raise ValueError("invoice has no remaining balance")
@@ -837,7 +848,7 @@ def record_invoice_payment(invoice_id, payment_amount=None):
             (amount_to_pay, int(invoice_id)),
         )
         c.commit()
-        return remaining - amount_to_pay
+        return float(remaining - amount_to_pay)
     except Exception:
         c.rollback()
         raise
