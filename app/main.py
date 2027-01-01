@@ -315,7 +315,7 @@ def renew_subscriber(request: Request, subscriber_id: int):
         plan_price = float(subscriber.get("plan_price") or 0)
         if plan_price > 0:
             radius_store.create_invoice(
-                subscriber_id, plan_price, 0, "تجديد اشتراك - بانتظار الدفع"
+                subscriber_id, plan_price, 0, "غير محدد", "تجديد اشتراك - بانتظار الدفع"
             )
     except Exception:
         logger.exception("Subscriber renewal failed")
@@ -905,14 +905,16 @@ async def api_create_subscriber(request: Request):
         service_type = "hotspot" if service_type == "hotspot" else ("pppoe" if service_type == "pppoe" else service_type)
         if not username or len(username) > 64 or len(password) < 8 or not full_name or expiry <= datetime.now():
             raise ValueError("invalid subscriber details")
-        radius_store.save_subscriber(
+        subscriber_id = radius_store.save_subscriber(
             username, password, full_name, plan_id, expiry, service_type,
             phone=payload.get("phone") if "phone" in payload else None,
             router_id=payload.get("router_id") if "router_id" in payload else payload.get("routerId"),
             framed_ip=payload.get("ip") if "ip" in payload else payload.get("framed_ip"),
             mac_address=payload.get("mac") if "mac" in payload else payload.get("mac_address"),
         )
-        return JSONResponse({"ok": True}, status_code=201)
+        if str(payload.get("status") or "active") == "disabled":
+            radius_store.set_subscriber_enabled(subscriber_id, False)
+        return JSONResponse({"ok": True, "id": subscriber_id}, status_code=201)
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc) or "invalid subscriber data")
     except Exception:
