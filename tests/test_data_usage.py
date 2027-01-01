@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from app import radius_store
@@ -142,6 +143,82 @@ class DataLimitParsingTests(unittest.TestCase):
             radius_store.reset_subscriber_usage(7)
         self.assertTrue(conn.committed)
         self.assertIn("usage_reset_at=NOW()", conn.cur.calls[2][0])
+
+
+    def test_renewal_refuses_open_accounting_session_without_committing(self):
+        class Cursor:
+            def __init__(self):
+                self.calls = []
+                self.rows = [
+                    {"username": "subscriber1", "expires_at": datetime(2027, 1, 1),
+                     "validity_days": 30, "price": 5000},
+                    {"active_sessions": 1},
+                ]
+            def execute(self, query, params=None):
+                self.calls.append((query, params))
+            def fetchone(self):
+                return self.rows.pop(0)
+
+        class Connection:
+            def __init__(self):
+                self.cur = Cursor()
+                self.committed = False
+                self.rolled_back = False
+            def cursor(self, dictionary=False):
+                return self.cur
+            def commit(self):
+                self.committed = True
+            def rollback(self):
+                self.rolled_back = True
+            def close(self):
+                pass
+
+        conn = Connection()
+        with patch.object(radius_store, "connection", return_value=conn):
+            with self.assertRaises(RuntimeError):
+                radius_store.renew_subscriber_with_invoice(7)
+        self.assertFalse(conn.committed)
+        self.assertTrue(conn.rolled_back)
+        self.assertEqual(len(conn.cur.calls), 2)
+        self.assertIn("acctstoptime IS NULL", conn.cur.calls[1][0])
+
+    def test_renewal_resets_usage_and_creates_invoice_in_same_transaction(self):
+        class Cursor:
+            def __init__(self):
+                self.calls = []
+                self.rows = [
+                    {"username": "subscriber1", "expires_at": datetime(2027, 1, 1),
+                     "validity_days": 30, "price": 5000},
+                    {"active_sessions": 0},
+                ]
+                self.lastrowid = 91
+            def execute(self, query, params=None):
+                self.calls.append((query, params))
+            def fetchone(self):
+                return self.rows.pop(0)
+
+        class Connection:
+            def __init__(self):
+                self.cur = Cursor()
+                self.committed = False
+            def cursor(self, dictionary=False):
+                return self.cur
+            def commit(self):
+                self.committed = True
+            def rollback(self):
+                pass
+            def close(self):
+                pass
+
+        conn = Connection()
+        with patch.object(radius_store, "connection", return_value=conn):
+            result = radius_store.renew_subscriber_with_invoice(7)
+        self.assertTrue(conn.committed)
+        self.assertEqual(result["invoice_id"], 91)
+        self.assertEqual(result["invoice_amount"], 5000.0)
+        update = next(query for query, _ in conn.cur.calls if "usage_reset_at=NOW()" in query)
+        self.assertIn("enabled=1", update)
+        self.assertTrue(any("INSERT INTO rmp_invoices" in query for query, _ in conn.cur.calls))
 
 
 if __name__ == "__main__":
