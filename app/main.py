@@ -41,6 +41,8 @@ def page(body: str, title: str = "RADIUS MANAGER PRO") -> HTMLResponse:
             ("/subscribers", "إدارة المشتركين", "♙"),
             ("/plans", "الباقات والسرعات", "◈"),
             ("/nas", "أجهزة MikroTik", "▣"),
+            ("/routers", "ربط الراوترات", "⌁"),
+            ("/sessions/live", "الجلسات الحية", "◉"),
             ("/sessions", "الجلسات والاستهلاك", "◷"),
         ]
         active = {"/": "لوحة التحكم", "/subscribers": "إدارة المشتركين", "/subscribers/edit": "تعديل المشترك", "/plans": "إدارة الباقات", "/nas": "إدارة أجهزة MikroTik", "/sessions": "الجلسات والاستهلاك"}.get(
