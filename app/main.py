@@ -1,4 +1,5 @@
 import bz2
+from contextlib import contextmanager
 import hmac
 import logging
 import os
@@ -35,19 +36,27 @@ LOGIN_WINDOW_SECONDS = 15 * 60
 LOGIN_LOCKOUT_SECONDS = 15 * 60
 
 
+@contextmanager
 def _login_attempt_connection():
     conn = db()
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS rmp_login_attempts (
-            client_ip TEXT PRIMARY KEY,
-            failed_attempts INTEGER NOT NULL DEFAULT 0,
-            window_started REAL NOT NULL,
-            blocked_until REAL NOT NULL DEFAULT 0
+    try:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS rmp_login_attempts (
+                client_ip TEXT PRIMARY KEY,
+                failed_attempts INTEGER NOT NULL DEFAULT 0,
+                window_started REAL NOT NULL,
+                blocked_until REAL NOT NULL DEFAULT 0
+            )
+            """
         )
-        """
-    )
-    return conn
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def login_lockout_remaining(client_ip: str, now: float | None = None) -> int:
