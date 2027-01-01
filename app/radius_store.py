@@ -122,3 +122,24 @@ def delete_nas(nas_id):
         raise
     finally:
         c.close()
+
+def list_sessions(limit=200):
+    """Return the latest accounting sessions recorded by FreeRADIUS."""
+    limit = max(1, min(int(limit), 500))
+    c = connection()
+    try:
+        cur = c.cursor(dictionary=True)
+        cur.execute(
+            """
+            SELECT radacctid, username, nasipaddress, framedipaddress,
+                   acctstarttime, acctupdatetime, acctstoptime,
+                   acctsessiontime, acctinputoctets, acctoutputoctets
+            FROM radacct
+            ORDER BY radacctid DESC
+            LIMIT %s
+            """,
+            (limit,),
+        )
+        return cur.fetchall()
+    finally:
+        c.close()
