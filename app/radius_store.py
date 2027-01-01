@@ -372,12 +372,16 @@ def renew_subscriber(subscriber_id):
             base = now
         new_expiry = base + __import__("datetime").timedelta(days=int(row["validity_days"]))
         cur.execute(
-            "UPDATE rmp_subscribers SET expires_at=%s WHERE id=%s",
+            "UPDATE rmp_subscribers SET expires_at=%s,enabled=1 WHERE id=%s",
             (new_expiry, subscriber_id),
         )
         cur.execute(
             "UPDATE radcheck SET value=%s WHERE username=%s AND attribute='Expiration'",
             (new_expiry.strftime("%d %b %Y %H:%M:%S"), row["username"]),
+        )
+        cur.execute(
+            "DELETE FROM radcheck WHERE username=%s AND attribute='Auth-Type'",
+            (row["username"],),
         )
         c.commit()
         return new_expiry
