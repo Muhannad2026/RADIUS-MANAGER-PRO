@@ -40,3 +40,14 @@ The web service currently runs with root privileges in the provided installer be
 - Restrict UDP 1812/1813 to known MikroTik public IP addresses in the AWS Security Group.
 - Never commit database passwords, API tokens, private keys, or RADIUS secrets.
 - Keep the dashboard behind HTTPS and do not expose the application port directly to the public internet.
+
+
+## PPPoE + HotSpot and RouterOS management (in progress)
+
+- Subscriber records now include a service type (`pppoe` or `hotspot`).
+- RouterOS REST client requires HTTPS and verifies TLS certificates.
+- RouterOS API passwords are encrypted at rest using a key derived from `RMP_SESSION_SECRET`.
+- The management UI can test router connectivity, read live PPP active and HotSpot active sessions, and disconnect a selected live session.
+- Apply `database/migrations/002_service_types_and_router_credentials.sql` before starting the upgraded application (the installer and updater apply it automatically).
+
+**Important:** This integration is an initial development stage, not a production-ready ISP platform. It does not yet generate RouterOS PPPoE/HotSpot server configuration, captive portal pages, payment invoices, role-based staff access, or automated expiry disconnection. Test on a lab router before production. Use a dedicated RouterOS API account and restrict HTTPS access to the management server.
