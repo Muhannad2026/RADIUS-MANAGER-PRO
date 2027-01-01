@@ -1167,6 +1167,99 @@ def live_sessions_page(request: Request):
         return page("<section class='panel'><h1>تعذر قراءة الجلسات الحية</h1><p>تحقق من اتصال الراوتر وصلاحيات API.</p><a href='/'>عودة</a></section>", "الجلسات الحية")
 
 
+@app.post("/api/routers")
+async def api_create_router(request: Request):
+    if not require_roles(request, {"admin"}):
+        raise HTTPException(status_code=403, detail="administrator permission required")
+    try:
+        payload = await request.json()
+        nas_id = radius_store.save_nas(
+            str(payload.get("ip") or payload.get("nasname") or "").strip(),
+            str(payload.get("name") or payload.get("shortname") or "").strip(),
+            str(payload.get("radius_secret") or payload.get("secret") or ""),
+            str(payload.get("description") or ""),
+            str(payload.get("type") or "other"),
+        )
+        return JSONResponse({"ok": True, "id": nas_id}, status_code=201)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception:
+        logger.exception("NAS creation API failed")
+        raise HTTPException(status_code=409, detail="تعذر إضافة الراوتر؛ تحقق من تكرار العنوان")
+
+
+@app.put("/api/routers/{nas_id}")
+async def api_update_router(request: Request, nas_id: int):
+    if not require_roles(request, {"admin"}):
+        raise HTTPException(status_code=403, detail="administrator permission required")
+    try:
+        payload = await request.json()
+        radius_store.update_nas(
+            nas_id,
+            str(payload.get("ip") or payload.get("nasname") or "").strip(),
+            str(payload.get("name") or payload.get("shortname") or "").strip(),
+            str(payload.get("description") or ""),
+            str(payload.get("type") or "other"),
+            payload.get("radius_secret") or payload.get("secret") or None,
+        )
+        return {"ok": True, "id": nas_id}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception:
+        logger.exception("NAS update API failed")
+        raise HTTPException(status_code=503, detail="تعذر تحديث بيانات الراوتر")
+
+
+@app.delete("/api/routers/{nas_id}")
+def api_delete_router(request: Request, nas_id: int):
+    if not require_roles(request, {"admin"}):
+        raise HTTPException(status_code=403, detail="administrator permission required")
+    try:
+        return {"ok": True, "deleted": radius_store.delete_nas(nas_id)}
+    except Exception:
+        logger.exception("NAS deletion API failed")
+        raise HTTPException(status_code=503, detail="تعذر حذف الراوتر")
+
+
+@app.put("/api/routers/{nas_id}/credentials")
+async def api_save_router_credentials(request: Request, nas_id: int):
+    if not require_roles(request, {"admin"}):
+        raise HTTPException(status_code=403, detail="administrator permission required")
+    try:
+        payload = await request.json()
+        radius_store.save_routeros_credentials(
+            nas_id,
+            str(payload["rest_url"]).strip(),
+            str(payload["api_username"]).strip(),
+            str(payload["api_password"]),
+        )
+        return {"ok": True, "id": nas_id, "credentials_saved": True}
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception:
+        logger.exception("RouterOS credentials API failed for NAS %s", nas_id)
+        raise HTTPException(status_code=503, detail="تعذر حفظ بيانات اتصال الراوتر")
+
+
+@app.post("/api/routers/{nas_id}/sync")
+def api_sync_router(request: Request, nas_id: int):
+    if not require_roles(request, {"admin", "support"}):
+        raise HTTPException(status_code=403, detail="router support permission required")
+    try:
+        credentials = radius_store.get_routeros_credentials(nas_id)
+        if not credentials:
+            raise ValueError("router is not configured")
+        client = RouterOSClient(
+            credentials["rest_url"], credentials["api_username"], credentials["api_password"]
+        )
+        return {"ok": True, **client.snapshot()}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception:
+        logger.exception("RouterOS sync failed for NAS %s", nas_id)
+        raise HTTPException(status_code=502, detail="تعذر مزامنة بيانات الراوتر")
+
+
 @app.get("/api/routers/live")
 def api_live_router_status(request: Request):
     if not require_roles(request, ["admin","support"]):
