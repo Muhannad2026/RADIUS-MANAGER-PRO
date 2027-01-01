@@ -143,3 +143,74 @@ def list_sessions(limit=200):
         return cur.fetchall()
     finally:
         c.close()
+
+def set_subscriber_enabled(subscriber_id, enabled):
+    """Enable or reject authentication for a subscriber in FreeRADIUS."""
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute("SELECT username FROM rmp_subscribers WHERE id=%s", (subscriber_id,))
+        row = cur.fetchone()
+        if not row:
+            raise ValueError("subscriber not found")
+        username = row[0]
+        if enabled:
+            cur.execute(
+                "DELETE FROM radcheck WHERE username=%s AND attribute='Auth-Type'",
+                (username,),
+            )
+        else:
+            cur.execute(
+                "DELETE FROM radcheck WHERE username=%s AND attribute='Auth-Type'",
+                (username,),
+            )
+            cur.execute(
+                "INSERT INTO radcheck(username,attribute,op,value) VALUES(%s,'Auth-Type',':=','Reject')",
+                (username,),
+            )
+        cur.execute(
+            "UPDATE rmp_subscribers SET enabled=%s WHERE id=%s",
+            (1 if enabled else 0, subscriber_id),
+        )
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def renew_subscriber(subscriber_id):
+    """Extend expiry by the assigned plan duration from the later of now/current expiry."""
+    c = connection()
+    try:
+        cur = c.cursor(dictionary=True)
+        cur.execute(
+            """SELECT s.username,s.expires_at,p.validity_days
+               FROM rmp_subscribers s JOIN rmp_plans p ON p.id=s.plan_id
+               WHERE s.id=%s""",
+            (subscriber_id,),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise ValueError("subscriber not found")
+        now = datetime.now()
+        base = row["expires_at"]
+        if base < now:
+            base = now
+        new_expiry = base + __import__("datetime").timedelta(days=int(row["validity_days"]))
+        cur.execute(
+            "UPDATE rmp_subscribers SET expires_at=%s WHERE id=%s",
+            (new_expiry, subscriber_id),
+        )
+        cur.execute(
+            "UPDATE radcheck SET value=%s WHERE username=%s AND attribute='Expiration'",
+            (new_expiry.strftime("%d %b %Y %H:%M:%S"), row["username"]),
+        )
+        c.commit()
+        return new_expiry
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
