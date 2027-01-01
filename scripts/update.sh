@@ -6,6 +6,9 @@ ENV_FILE="/etc/radius-manager-pro.env"
 LOG_FILE="/var/log/radius-manager-pro-update.log"
 BRANCH="${RMP_UPDATE_BRANCH:-feature/pppoe-hotspot-real-integration}"
 
+touch "$LOG_FILE"
+chown root:rmpapp "$LOG_FILE"
+chmod 0640 "$LOG_FILE"
 exec >>"$LOG_FILE" 2>&1
 
 UPDATE_FINISHED=0
@@ -71,6 +74,7 @@ if ! id -u rmpapp >/dev/null 2>&1; then
   useradd --system --home-dir /var/lib/radius-manager-pro --shell /usr/sbin/nologin rmpapp
 fi
 install -d -o rmpapp -g rmpapp -m 0750 /var/lib/radius-manager-pro
+chown -R rmpapp:rmpapp /var/lib/radius-manager-pro
 chown root:rmpapp "$ENV_FILE"
 chmod 0640 "$ENV_FILE"
 install -o root -g root -m 0755 "$APP_DIR/scripts/rmp-privileged-action" /usr/local/sbin/rmp-privileged-action
