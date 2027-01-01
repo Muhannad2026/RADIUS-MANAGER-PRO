@@ -109,9 +109,40 @@ ReadWritePaths=$DATA_DIR
 [Install]
 WantedBy=multi-user.target
 EOF
+cat > /etc/systemd/system/radius-manager-pro-expire.service <<EOF
+[Unit]
+Description=Disable expired RADIUS MANAGER PRO subscribers
+After=network.target mariadb.service freeradius.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=$APP_DIR
+EnvironmentFile=/etc/radius-manager-pro.env
+ExecStart=$APP_DIR/.venv/bin/python $APP_DIR/scripts/expire_subscribers.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/radius-manager-pro /run
+
+EOF
+cat > /etc/systemd/system/radius-manager-pro-expire.timer <<'EOF'
+[Unit]
+Description=Check expired RADIUS MANAGER PRO subscribers every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=15s
+Persistent=true
+Unit=radius-manager-pro-expire.service
+
+[Install]
+WantedBy=timers.target
+EOF
 freeradius -XC
 systemctl daemon-reload
-systemctl enable --now mariadb freeradius radius-manager-pro
+systemctl enable --now mariadb freeradius radius-manager-pro radius-manager-pro-expire.timer
 echo "اكتمل إعداد قاعدة البيانات ووحدة SQL ولوحة الإدارة."
 echo "اسم مستخدم لوحة الإدارة: $RMP_ADMIN_USER"
 echo "بيانات الدخول محفوظة في: $ENV_FILE"
