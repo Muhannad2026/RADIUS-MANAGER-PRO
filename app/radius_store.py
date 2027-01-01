@@ -240,11 +240,23 @@ def update_subscriber(subscriber_id, full_name, plan_id, expires_at, password=No
     c = connection()
     try:
         cur = c.cursor()
-        cur.execute("SELECT username FROM rmp_subscribers WHERE id=%s", (subscriber_id,))
+        cur.execute(
+            "SELECT username,service_type FROM rmp_subscribers WHERE id=%s FOR UPDATE",
+            (subscriber_id,),
+        )
         subscriber = cur.fetchone()
         if not subscriber:
             raise ValueError("subscriber not found")
-        username = subscriber[0]
+        username, previous_service_type = subscriber
+        if previous_service_type != service_type:
+            cur.execute(
+                "SELECT COUNT(*) FROM radacct WHERE username=%s AND acctstoptime IS NULL",
+                (username,),
+            )
+            if int(cur.fetchone()[0] or 0):
+                raise RuntimeError(
+                    "لا يمكن تغيير نوع الخدمة قبل إغلاق الجلسة القديمة في سجلات FreeRADIUS"
+                )
         cur.execute("SELECT radius_group FROM rmp_plans WHERE id=%s", (plan_id,))
         plan = cur.fetchone()
         if not plan or not plan[0]:
