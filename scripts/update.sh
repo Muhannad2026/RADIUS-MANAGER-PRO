@@ -134,6 +134,28 @@ systemctl daemon-reload
 systemctl enable --now radius-manager-pro-expire.timer
 progress 96 "التحقق من اكتمال التشغيل" running
 
+# Do not mark the release as installed until all managed services and the
+# local dashboard health endpoint have confirmed a successful start.
+for service in freeradius radius-manager-pro radius-manager-pro-expire.timer; do
+  if ! systemctl is-active --quiet "$service"; then
+    echo "ERROR: required service is not active: $service"
+    exit 1
+  fi
+done
+
+HEALTH_OK=0
+for attempt in {1..10}; do
+  if curl --fail --silent --show-error --max-time 3 http://127.0.0.1:8080/health >/dev/null; then
+    HEALTH_OK=1
+    break
+  fi
+  sleep 2
+done
+if [[ "$HEALTH_OK" -ne 1 ]]; then
+  echo "ERROR: dashboard health check failed after restart"
+  exit 1
+fi
+
 echo "2.6.0" > "$APP_DIR/.installed-version"
 chmod 0644 "$APP_DIR/.installed-version"
 echo "===== Update completed: $(date -Is) ====="
