@@ -96,7 +96,7 @@ def dashboard(request: Request):
 <section class="grid"><article class="card"><span>خدمة FreeRADIUS</span><strong>{freeradius}</strong></article>
 <article class="card"><span>قاعدة بيانات MariaDB</span><strong>{mariadb}</strong></article>
 <article class="card"><span>حالة لوحة التحكم</span><strong class="ok">تعمل</strong></article></section>
-<section class="panel"><h2>إدارة النظام</h2><p><a href="/subscribers">إدارة المشتركين</a>　|　<a href="/plans">إدارة الباقات</a></p><p>دعم HotSpot وPPPoE عبر FreeRADIUS.</p></section>
+<section class="panel"><h2>إدارة النظام</h2><p><a href="/subscribers">إدارة المشتركين</a>　|　<a href="/plans">إدارة الباقات</a>　|　<a href="/nas">أجهزة MikroTik (NAS)</a></p><p>دعم HotSpot وPPPoE عبر FreeRADIUS.</p></section>
 <section class="panel"><h2>تحديث النظام</h2><p>تحقق من آخر نسخة منشورة في GitHub، ثم حدّث ملفات النظام واعتمادياته وأعد تشغيل الخدمات تلقائياً.</p><form method="post" action="/admin/update" onsubmit="return confirm('هل تريد بدء تحديث النظام من GitHub الآن؟');"><button type="submit">تحديث النظام من GitHub</button></form><p>يتم تسجيل نتيجة التحديث في /var/log/radius-manager-pro-update.log</p></section><section class="panel"><h2>الوحدات التالية</h2><ul><li>إدارة أجهزة MikroTik (NAS) والمفاتيح المشتركة</li><li>تعديل الحسابات وتجديد الاشتراكات</li><li>الجلسات والاستهلاك وفصل الجلسات المنتهية</li></ul></section>""", "لوحة التحكم")
 
 
@@ -200,6 +200,65 @@ def remove_subscriber(request: Request, subscriber_id: int):
         return page('<section class="panel">تعذر حذف المشترك. <a href="/subscribers">عودة</a></section>')
     return RedirectResponse("/subscribers", status_code=303)
 
+
+
+@app.get("/nas", response_class=HTMLResponse)
+def nas_page(request: Request):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        devices = radius_store.list_nas()
+        rows = "".join(
+            f"<tr><td>{d['id']}</td><td>{escape(d['nasname'])}</td><td>{escape(d['shortname'] or '')}</td><td>{escape(d['type'] or 'other')}</td><td>{escape(d['description'] or '')}</td><td><form method='post' action='/nas/{d['id']}/delete' onsubmit=\"return confirm('حذف هذا الجهاز من قائمة RADIUS؟');\"><button class='secondary' type='submit'>حذف</button></form></td></tr>"
+            for d in devices
+        ) or "<tr><td colspan='6'>لا توجد أجهزة مضافة بعد</td></tr>"
+        body = f"""<section class="panel"><a href="/">الرئيسية</a><h1>إدارة أجهزة MikroTik (NAS)</h1>
+<p>أضف عنوان الراوتر والمفتاح المشترك نفسه الذي ستضعه في إعدادات RADIUS على MikroTik.</p>
+<form method="post" action="/nas">
+<label>عنوان الراوتر IP أو اسم المضيف</label><input name="nasname" maxlength="128" placeholder="203.0.113.10" required>
+<label>اسم الجهاز</label><input name="shortname" maxlength="32" placeholder="MikroTik-Branch-01" required>
+<label>RADIUS Shared Secret</label><input name="secret" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+<label>نوع الجهاز</label><select name="nas_type"><option value="other">MikroTik / Other</option><option value="mikrotik">MikroTik</option></select>
+<label>الوصف (اختياري)</label><input name="description" maxlength="200" placeholder="الفرع الرئيسي">
+<button type="submit">إضافة الجهاز</button></form>
+<h2>الأجهزة المسجلة</h2><table><tr><th>#</th><th>العنوان</th><th>الاسم</th><th>النوع</th><th>الوصف</th><th>إجراء</th></tr>{rows}</table></section>"""
+        return page(body, "إدارة أجهزة MikroTik")
+    except Exception:
+        return page('<section class="panel"><h1>تعذر تحميل أجهزة NAS</h1><p>تحقق من اتصال قاعدة بيانات RADIUS ووجود جدول nas القياسي.</p><a href="/">عودة</a></section>', "أجهزة MikroTik")
+
+
+@app.post("/nas")
+def create_nas(request: Request, nasname: str = Form(...), shortname: str = Form(...), secret: str = Form(...), description: str = Form(""), nas_type: str = Form("other")):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    import ipaddress
+    import re
+    address = nasname.strip()
+    if not address or len(address) > 128 or len(shortname.strip()) > 32 or len(secret) < 8 or len(secret) > 128:
+        return page('<section class="panel"><h1>بيانات غير صحيحة</h1><p>تحقق من العنوان والاسم، واجعل المفتاح المشترك 8 أحرف على الأقل.</p><a href="/nas">عودة</a></section>')
+    try:
+        try:
+            ipaddress.ip_address(address)
+        except ValueError:
+            if not re.fullmatch(r"(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?", address):
+                raise ValueError("invalid NAS address")
+        if nas_type not in ("other", "mikrotik"):
+            raise ValueError("invalid NAS type")
+        radius_store.save_nas(address, shortname.strip(), secret, description.strip()[:200], nas_type)
+    except Exception:
+        return page('<section class="panel"><h1>تعذرت إضافة الجهاز</h1><p>قد يكون العنوان مسجلاً مسبقاً أو توجد مشكلة في قاعدة البيانات.</p><a href="/nas">عودة</a></section>')
+    return RedirectResponse("/nas", status_code=303)
+
+
+@app.post("/nas/{nas_id}/delete")
+def remove_nas(request: Request, nas_id: int):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        radius_store.delete_nas(nas_id)
+    except Exception:
+        return page('<section class="panel">تعذر حذف الجهاز. <a href="/nas">عودة</a></section>')
+    return RedirectResponse("/nas", status_code=303)
 
 
 @app.post("/admin/update", response_class=HTMLResponse)
