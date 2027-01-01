@@ -427,6 +427,10 @@ def sessions_page(request: Request):
                     return f"{size:.1f} {unit}"
                 size /= 1024
             return "0 B"
+        def display_usage_percent(item):
+            if item.get("data_limit_bytes") is None:
+                return "غير محدود"
+            return f"{float(item.get('usage_percent') or 0):.1f}%"
         usage = radius_store.list_subscriber_usage()
         usage_rows = "".join(
             "<tr>"
@@ -434,7 +438,7 @@ def sessions_page(request: Request):
             f"<td>{escape(str(item.get('data_limit') or 'غير محدود'))}</td>"
             f"<td>{display_bytes(item.get('used_bytes'))}</td>"
             f"<td>{display_bytes(item.get('data_limit_bytes') - item.get('used_bytes')) if item.get('data_limit_bytes') is not None else '—'}</td>"
-            f"<td>{f'{item.get(\"usage_percent\", 0):.1f}%' if item.get('data_limit_bytes') is not None else 'غير محدود'}</td>"
+            f"<td>{display_usage_percent(item)}</td>"
             f"<td>{'تجاوز الحد' if item.get('over_limit') else ('موقوف' if not item.get('enabled') else 'ضمن الحد')}</td>"
             "</tr>"
             for item in usage
