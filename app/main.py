@@ -720,6 +720,20 @@ def api_get_settings(request: Request):
         raise HTTPException(status_code=503, detail="تعذر قراءة الإعدادات")
 
 
+@app.get("/api/settings")
+def api_get_settings(request: Request):
+    if not require_staff(request):
+        raise HTTPException(status_code=401, detail="authentication required")
+    settings = radius_store.get_dashboard_settings()
+    settings.update({
+        "authPort": int(os.getenv("RMP_RADIUS_AUTH_PORT", "1812")),
+        "acctPort": int(os.getenv("RMP_RADIUS_ACCT_PORT", "1813")),
+        "coaPort": int(os.getenv("RMP_RADIUS_COA_PORT", "3799")),
+        "radiusServer": settings.get("radiusServer") or os.getenv("RMP_RADIUS_SERVER", ""),
+    })
+    return settings
+
+
 @app.put("/api/settings")
 async def api_save_settings(request: Request):
     if not require_roles(request, {"admin"}):
