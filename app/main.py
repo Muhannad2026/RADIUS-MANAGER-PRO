@@ -603,6 +603,8 @@ def dashboard_data(request: Request):
     try:
         plans = radius_store.list_plans()
         subscribers = radius_store.list_subscribers()
+        usage_rows = radius_store.list_subscriber_usage()
+        usage_by_id = {int(item['id']): item for item in usage_rows}
         routers = radius_store.list_managed_routers()
         current_role = request.session.get("role")
         sessions = radius_store.list_sessions(500) if current_role in ("admin", "support") else []
@@ -671,7 +673,13 @@ def dashboard_data(request: Request):
                 "ip": s.get("framed_ip") or "",
                 "mac": s.get("mac_address") or "",
                 "plan_price": float(s.get("plan_price") or 0),
-                "rate_limit": s.get("rate_limit") or ""
+                "rate_limit": s.get("rate_limit") or "",
+                "data_limit": s.get("data_limit") or "غير محدود",
+                "usage_reset_at": iso(s.get("usage_reset_at")),
+                "used_bytes": int(usage_by_id.get(int(s["id"]), {}).get("used_bytes") or 0),
+                "data_limit_bytes": usage_by_id.get(int(s["id"]), {}).get("data_limit_bytes"),
+                "usage_percent": float(usage_by_id.get(int(s["id"]), {}).get("usage_percent") or 0),
+                "remaining_bytes": max(0, int(usage_by_id.get(int(s["id"]), {}).get("data_limit_bytes") or 0) - int(usage_by_id.get(int(s["id"]), {}).get("used_bytes") or 0)) if usage_by_id.get(int(s["id"]), {}).get("data_limit_bytes") is not None else None
             })
         router_rows = [{
             "id": int(r["id"]), "name": r["shortname"], "ip": r["nasname"],
