@@ -8,15 +8,22 @@ BRANCH="${RMP_UPDATE_BRANCH:-feature/pppoe-hotspot-real-integration}"
 exec >>"$LOG_FILE" 2>&1
 
 UPDATE_FINISHED=0
+PROGRESS_FILE="/run/radius-manager-pro-update.progress"
+progress() {
+  printf "%s|%s|%s\\n" "$1" "$2" "$3" > "$PROGRESS_FILE"
+  echo "PROGRESS: $1% - $2"
+}
 on_exit() {
   local rc=$?
   if [[ $rc -ne 0 && $UPDATE_FINISHED -eq 0 ]]; then
     echo "===== Update failed: exit code $rc at $(date -Is) ====="
+    progress 0 "فشل التحديث" failed
   fi
 }
 trap on_exit EXIT
 
 echo "===== Update started: $(date -Is) ====="
+progress 3 "بدء التحديث" running
 
 if [[ $EUID -ne 0 ]]; then
   echo "ERROR: updater must run as root"
@@ -41,7 +48,9 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
   exit 1
 fi
 
+progress 12 "جلب ملفات النظام" running
 git fetch --prune origin "$BRANCH"
+progress 25 "تطبيق ملفات التحديث" running
 # Update the intended deployment branch even when the server was cloned
 # from main or an older temporary branch. Never force-reset local commits.
 if git show-ref --verify --quiet "refs/heads/$BRANCH"; then
@@ -50,6 +59,7 @@ else
   git checkout -b "$BRANCH" "origin/$BRANCH"
 fi
 git pull --ff-only origin "$BRANCH"
+progress 35 "تحديث قاعدة البيانات" running
 
 # Keep the application TCP connection (127.0.0.1) and FreeRADIUS localhost
 # connection authorized with the same password from the protected env file.
@@ -77,13 +87,18 @@ mysql -uroot radius < "$APP_DIR/database/migrations/002_service_types_and_router
 mysql -uroot radius < "$APP_DIR/database/migrations/003_router_setup_mode.sql"
 mysql -uroot radius < "$APP_DIR/database/migrations/004_billing_and_dashboard_fields.sql"
 mysql -uroot radius < "$APP_DIR/database/migrations/005_admin_users_and_roles.sql"
+progress 52 "تثبيت متطلبات النظام" running
 "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
+progress 72 "فحص إعدادات خدمة RADIUS" running
 freeradius -XC
+progress 82 "إعادة تشغيل الخدمات" running
 systemctl restart freeradius
 # Let the dashboard receive the start response before restarting its web service.
 echo "FreeRADIUS restarted; restarting dashboard service in 3 seconds."
 sleep 3
 systemctl restart radius-manager-pro
+progress 96 "التحقق من اكتمال التشغيل" running
 
 echo "===== Update completed: $(date -Is) ====="
 UPDATE_FINISHED=1
+progress 100 "اكتمل التحديث بنجاح" success
