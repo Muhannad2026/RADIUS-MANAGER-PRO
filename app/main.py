@@ -504,6 +504,7 @@ def dashboard_data(request: Request):
         subscribers = radius_store.list_subscribers()
         routers = radius_store.list_managed_routers()
         sessions = radius_store.list_sessions(500)
+        invoices = radius_store.list_invoices(500)
 
         def iso(value):
             if value is None:
@@ -523,7 +524,10 @@ def dashboard_data(request: Request):
         now = datetime.now()
         plan_rows = [{
             "id": int(p["id"]), "name": p["name"], "rate_limit": p["rate_limit"],
-            "validity_days": int(p["validity_days"])
+            "validity_days": int(p["validity_days"]),
+            "price": float(p.get("price") or 0),
+            "data_limit": p.get("data_limit") or "غير محدود",
+            "devices": int(p.get("devices") or 1)
         } for p in plans]
         subscriber_rows = []
         for s in subscribers:
@@ -543,7 +547,13 @@ def dashboard_data(request: Request):
                 "expires_at": iso(expiry), "enabled": enabled,
                 "status": "disabled" if not enabled else ("expired" if expired else "active"),
                 "online": username in active_usernames,
-                "service_type": s.get("service_type") or "pppoe"
+                "service_type": s.get("service_type") or "pppoe",
+                "phone": s.get("phone") or "",
+                "router_id": s.get("router_id"),
+                "ip": s.get("framed_ip") or "",
+                "mac": s.get("mac_address") or "",
+                "plan_price": float(s.get("plan_price") or 0),
+                "rate_limit": s.get("rate_limit") or ""
             })
         router_rows = [{
             "id": int(r["id"]), "name": r["shortname"], "ip": r["nasname"],
@@ -559,21 +569,69 @@ def dashboard_data(request: Request):
             "input_octets": int(s.get("acctinputoctets") or 0),
             "output_octets": int(s.get("acctoutputoctets") or 0)
         } for s in sessions]
+        invoice_rows = [{
+            "id": int(i["id"]),
+            "subscriber_id": int(i["subscriber_id"]),
+            "username": i["username"],
+            "full_name": i["full_name"],
+            "amount": float(i["amount"]),
+            "paid": float(i["paid"]),
+            "remaining": float(i["amount"]) - float(i["paid"]),
+            "date": iso(i["invoice_date"]),
+            "method": i["method"],
+            "notes": i.get("notes") or ""
+        } for i in invoices]
         return {
             "source": "freeradius-mariadb",
             "services": {"freeradius": service_state("freeradius"), "mariadb": service_state("mariadb")},
             "plans": plan_rows, "subscribers": subscriber_rows,
             "routers": router_rows, "accounting_sessions": session_rows,
-            "invoices": [], "users": [],
+            "invoices": invoice_rows, "users": [],
             "capabilities": {
                 "plans": "live", "subscribers": "live", "routers": "nas_registry",
                 "accounting_sessions": "live", "router_live_status": "requires_routeros_api",
-                "invoices": "not_implemented", "users": "not_implemented"
+                "invoices": "live", "users": "not_implemented"
             }
         }
     except Exception:
         logger.exception("Dashboard data API failed")
         raise HTTPException(status_code=503, detail="RADIUS database unavailable")
+
+
+@app.post("/api/invoices")
+async def api_create_invoice(request: Request):
+    if not require_admin(request):
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        payload = await request.json()
+        invoice_id = radius_store.create_invoice(
+            subscriber_id=int(payload["subscriber_id"]),
+            amount=payload["amount"],
+            paid=payload.get("paid", 0),
+            method=str(payload.get("method") or "غير محدد"),
+            notes=str(payload.get("notes") or ""),
+        )
+        return JSONResponse({"ok": True, "id": invoice_id}, status_code=201)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc) or "invalid invoice data")
+    except Exception:
+        logger.exception("Invoice creation failed")
+        raise HTTPException(status_code=503, detail="تعذر حفظ الفاتورة")
+
+
+@app.post("/api/invoices/{invoice_id}/payments")
+async def api_record_invoice_payment(request: Request, invoice_id: int):
+    if not require_admin(request):
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        payload = await request.json()
+        remaining = radius_store.record_invoice_payment(invoice_id, payload["amount"])
+        return {"ok": True, "invoice_id": invoice_id, "remaining": remaining}
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc) or "invalid payment")
+    except Exception:
+        logger.exception("Invoice payment failed")
+        raise HTTPException(status_code=503, detail="تعذر تسجيل الدفعة")
 
 
 # RouterOS live management. Credentials are decrypted only inside this server process.
