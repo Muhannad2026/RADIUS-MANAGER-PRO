@@ -624,8 +624,11 @@ async def api_record_invoice_payment(request: Request, invoice_id: int):
     if not require_admin(request):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
-        payload = await request.json()
-        remaining = radius_store.record_invoice_payment(invoice_id, payload["amount"])
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        remaining = radius_store.record_invoice_payment(invoice_id, payload.get("amount"))
         return {"ok": True, "invoice_id": invoice_id, "remaining": remaining}
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc) or "invalid payment")
