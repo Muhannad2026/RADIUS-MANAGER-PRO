@@ -968,7 +968,7 @@ def api_renew_subscriber(request: Request, subscriber_id: int):
         invoice_id = None
         if plan_price > 0:
             invoice_id = radius_store.create_invoice(
-                subscriber_id, plan_price, 0, "تجديد اشتراك - بانتظار الدفع"
+                subscriber_id, plan_price, 0, "غير محدد", "تجديد اشتراك - بانتظار الدفع"
             )
         return {
             "ok": True,
