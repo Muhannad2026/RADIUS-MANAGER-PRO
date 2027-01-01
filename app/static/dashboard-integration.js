@@ -110,9 +110,30 @@
   function applyAccessRules() {
     const hiddenPages = [];
     if (currentRole !== "admin") hiddenPages.push("users", "settings");
+    if (currentRole === "support") hiddenPages.push("invoices");
+    if (currentRole === "accountant") hiddenPages.push("routers");
     document.querySelectorAll(".nav-btn[data-page]").forEach(function (button) {
       const page = button.dataset.page;
       button.classList.toggle("hidden", hiddenPages.indexOf(page) >= 0);
+    });
+  }
+
+  function applyPagePermissions(page) {
+    const rules = [
+      ["openPackageModal", currentRole === "admin"],
+      ["openRouterModal", currentRole === "admin"],
+      ["rebootRouter", currentRole === "admin"],
+      ["deleteSubscriber", currentRole === "admin"],
+      ["renewSubscriber", currentRole === "admin" || currentRole === "sales"],
+      ["openSubscriberModal", currentRole === "admin" || currentRole === "sales"],
+      ["openInvoiceModal", ["admin", "sales", "accountant"].indexOf(currentRole) >= 0],
+      ["payFullInvoice", currentRole === "admin" || currentRole === "accountant"]
+    ];
+    document.querySelectorAll("#mainContent [onclick]").forEach(function (element) {
+      const action = element.getAttribute("onclick") || "";
+      rules.forEach(function (rule) {
+        if (action.indexOf(rule[0] + "(") === 0) element.classList.toggle("hidden", !rule[1]);
+      });
     });
   }
 
@@ -151,6 +172,7 @@
     if (!apiLoaded) return;
     if ((page === "users" || page === "settings") && currentRole !== "admin") page = "dashboard";
     originalSwitchPage(page);
+    applyPagePermissions(page);
     if (page === "routers") refreshRouterData(false);
     if (page === "settings") {
       const currency = document.querySelector('#mainContent [name="currency"]');
