@@ -634,6 +634,132 @@ async def api_record_invoice_payment(request: Request, invoice_id: int):
         raise HTTPException(status_code=503, detail="تعذر تسجيل الدفعة")
 
 
+# JSON API consumed by the original PRO dashboard.
+@app.post("/api/plans")
+async def api_create_plan(request: Request):
+    if not require_admin(request):
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        payload = await request.json()
+        plan_id = radius_store.save_plan(
+            name=str(payload["name"]).strip(),
+            rate_limit=str(payload.get("rate_limit") or f'{payload.get("download", "5M")}/{payload.get("upload", "2M")}').strip(),
+            validity_days=int(payload.get("validity_days", payload.get("duration", 30))),
+            price=payload.get("price", 0),
+            data_limit=str(payload.get("data_limit") or payload.get("dataLimit") or "غير محدود"),
+            devices=int(payload.get("devices", 1)),
+        )
+        return JSONResponse({"ok": True, "id": plan_id}, status_code=201)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc) or "invalid plan data")
+    except Exception:
+        logger.exception("Plan creation API failed")
+        raise HTTPException(status_code=503, detail="تعذر حفظ الباقة")
+
+
+@app.post("/api/subscribers")
+async def api_create_subscriber(request: Request):
+    if not require_admin(request):
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        payload = await request.json()
+        username = str(payload["username"]).strip()
+        password = str(payload["password"])
+        full_name = str(payload["full_name"] if "full_name" in payload else payload["fullName"]).strip()
+        plan_id = int(payload["plan_id"] if "plan_id" in payload else payload["packageId"])
+        expiry_value = payload.get("expires_at") or payload.get("endDate")
+        expiry = datetime.fromisoformat(str(expiry_value))
+        service_type = str(payload.get("service_type") or payload.get("type") or "pppoe").lower()
+        service_type = "hotspot" if service_type == "hotspot" else ("pppoe" if service_type == "pppoe" else service_type)
+        if not username or len(username) > 64 or len(password) < 8 or not full_name or expiry <= datetime.now():
+            raise ValueError("invalid subscriber details")
+        radius_store.save_subscriber(
+            username, password, full_name, plan_id, expiry, service_type,
+            phone=str(payload.get("phone") or ""),
+            router_id=payload.get("router_id") or payload.get("routerId"),
+            framed_ip=str(payload.get("ip") or payload.get("framed_ip") or ""),
+            mac_address=str(payload.get("mac") or payload.get("mac_address") or ""),
+        )
+        return JSONResponse({"ok": True}, status_code=201)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc) or "invalid subscriber data")
+    except Exception:
+        logger.exception("Subscriber creation API failed")
+        raise HTTPException(status_code=503, detail="تعذر حفظ المشترك")
+
+
+@app.put("/api/subscribers/{subscriber_id}")
+async def api_update_subscriber(request: Request, subscriber_id: int):
+    if not require_admin(request):
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        payload = await request.json()
+        full_name = str(payload.get("full_name") or payload.get("fullName") or "").strip()
+        expiry = datetime.fromisoformat(str(payload.get("expires_at") or payload.get("endDate")))
+        password = str(payload.get("password") or "")
+        service_type = str(payload.get("service_type") or payload.get("type") or "pppoe").lower()
+        service_type = "hotspot" if service_type == "hotspot" else service_type
+        if not full_name or len(full_name) > 120 or (password and len(password) < 8) or expiry <= datetime.now():
+            raise ValueError("invalid subscriber details")
+        radius_store.update_subscriber(
+            subscriber_id, full_name,
+            int(payload.get("plan_id") or payload.get("packageId")),
+            expiry, password or None, service_type,
+            phone=str(payload.get("phone") or ""),
+            router_id=payload.get("router_id") or payload.get("routerId"),
+            framed_ip=str(payload.get("ip") or payload.get("framed_ip") or ""),
+            mac_address=str(payload.get("mac") or payload.get("mac_address") or ""),
+        )
+        return {"ok": True, "id": subscriber_id}
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc) or "invalid subscriber data")
+    except Exception:
+        logger.exception("Subscriber update API failed")
+        raise HTTPException(status_code=503, detail="تعذر تحديث المشترك")
+
+
+@app.post("/api/subscribers/{subscriber_id}/renew")
+def api_renew_subscriber(request: Request, subscriber_id: int):
+    if not require_admin(request):
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        expiry = radius_store.renew_subscriber(subscriber_id)
+        return {"ok": True, "expires_at": expiry.isoformat(sep=" ")}
+    except Exception:
+        logger.exception("Subscriber renewal API failed")
+        raise HTTPException(status_code=400, detail="تعذر تجديد الاشتراك")
+
+
+@app.post("/api/subscribers/{subscriber_id}/toggle")
+def api_toggle_subscriber(request: Request, subscriber_id: int):
+    if not require_admin(request):
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        current = next((s for s in radius_store.list_subscribers() if int(s["id"]) == subscriber_id), None)
+        if current is None:
+            raise ValueError("subscriber not found")
+        enabled = not bool(current["enabled"])
+        radius_store.set_subscriber_enabled(subscriber_id, enabled)
+        return {"ok": True, "enabled": enabled}
+    except Exception:
+        logger.exception("Subscriber status API failed")
+        raise HTTPException(status_code=400, detail="تعذر تغيير حالة المشترك")
+
+
+@app.delete("/api/subscribers/{subscriber_id}")
+def api_delete_subscriber(request: Request, subscriber_id: int):
+    if not require_admin(request):
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        radius_store.delete_subscriber(subscriber_id)
+        return {"ok": True, "id": subscriber_id}
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except Exception:
+        logger.exception("Subscriber deletion API failed")
+        raise HTTPException(status_code=503, detail="تعذر حذف المشترك")
+
+
 # RouterOS live management. Credentials are decrypted only inside this server process.
 from app.routeros import RouterOSClient, RouterOSError
 
