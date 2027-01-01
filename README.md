@@ -13,6 +13,7 @@ Arabic-first MikroTik and FreeRADIUS management platform.
 
 - Arabic RTL administration dashboard
 - Subscriber and plan management
+- MikroTik NAS client registration, listing, and removal through the FreeRADIUS SQL `nas` table
 - FreeRADIUS SQL integration
 - Authenticated in-dashboard updater that fetches the latest `main` branch from GitHub
 - Dependency installation, FreeRADIUS configuration validation, and service restart during updates
