@@ -59,6 +59,10 @@ def save_plan(name, rate_limit, validity_days, price=0, data_limit="غير مح�
             (group_name, rate_limit),
         )
         cur.execute("UPDATE rmp_plans SET radius_group=%s WHERE id=%s", (group_name, plan_id))
+        cur.execute(
+            "INSERT INTO radgroupcheck(groupname,attribute,op,value) VALUES(%s,'Simultaneous-Use',':=',%s)",
+            (group_name, str(devices)),
+        )
         c.commit()
         return plan_id
     except Exception:
@@ -95,6 +99,14 @@ def update_plan(plan_id, name, rate_limit, validity_days, price=0, data_limit="�
             """INSERT INTO radgroupreply(groupname,attribute,op,value)
                VALUES(%s,'Mikrotik-Rate-Limit',':=',%s)""",
             (group_name, rate_limit),
+        )
+        cur.execute(
+            "DELETE FROM radgroupcheck WHERE groupname=%s AND attribute='Simultaneous-Use'",
+            (group_name,),
+        )
+        cur.execute(
+            "INSERT INTO radgroupcheck(groupname,attribute,op,value) VALUES(%s,'Simultaneous-Use',':=',%s)",
+            (group_name, str(devices)),
         )
         c.commit()
     except Exception:
