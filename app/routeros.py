@@ -89,11 +89,15 @@ class RouterOSClient:
 
     def ppp_active(self):
         result = self.request("GET", "ppp/active")
-        return result if isinstance(result, list) else []
+        if not isinstance(result, list):
+            raise RouterOSError("لم يرجع الراوتر قائمة جلسات PPPoE بالشكل المتوقع")
+        return result
 
     def hotspot_active(self):
         result = self.request("GET", "ip/hotspot/active")
-        return result if isinstance(result, list) else []
+        if not isinstance(result, list):
+            raise RouterOSError("لم يرجع الراوتر قائمة جلسات HotSpot بالشكل المتوقع")
+        return result
 
     def disconnect(self, service: str, item_id: str):
         if service == "pppoe":
