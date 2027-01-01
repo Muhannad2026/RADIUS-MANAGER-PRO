@@ -1171,6 +1171,59 @@ def live_sessions_page(request: Request):
         return page("<section class='panel'><h1>تعذر قراءة الجلسات الحية</h1><p>تحقق من اتصال الراوتر وصلاحيات API.</p><a href='/'>عودة</a></section>", "الجلسات الحية")
 
 
+@app.get("/api/me")
+def api_current_user(request: Request):
+    if not require_staff(request):
+        raise HTTPException(status_code=401, detail="authentication required")
+    return {
+        "username": request.session.get("user"),
+        "user_id": request.session.get("user_id"),
+        "role": request.session.get("role"),
+    }
+
+
+def disconnect_subscriber_session(subscriber_id):
+    subscriber = next(
+        (item for item in radius_store.list_subscribers() if int(item["id"]) == int(subscriber_id)),
+        None,
+    )
+    if subscriber is None:
+        raise ValueError("subscriber not found")
+    username = str(subscriber["username"])
+    service = subscriber.get("service_type") or "pppoe"
+    for router in radius_store.list_managed_routers():
+        if subscriber.get("router_id") and int(router["id"]) != int(subscriber["router_id"]):
+            continue
+        credentials = radius_store.get_routeros_credentials(router["id"])
+        if not credentials:
+            continue
+        client = RouterOSClient(
+            credentials["rest_url"], credentials["api_username"], credentials["api_password"]
+        )
+        active = client.ppp_active() if service == "pppoe" else client.hotspot_active()
+        for session in active:
+            session_username = str(session.get("name") or session.get("user") or "")
+            item_id = str(session.get(".id") or "")
+            if session_username == username and item_id:
+                client.disconnect(service, item_id)
+                return True
+    return False
+
+
+@app.post("/api/subscribers/{subscriber_id}/disconnect")
+def api_disconnect_subscriber(request: Request, subscriber_id: int):
+    if not require_roles(request, {"admin", "support"}):
+        raise HTTPException(status_code=403, detail="support permission required")
+    try:
+        disconnected = disconnect_subscriber_session(subscriber_id)
+        return {"ok": True, "disconnected": disconnected}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception:
+        logger.exception("Subscriber disconnect failed for %s", subscriber_id)
+        raise HTTPException(status_code=502, detail="تعذر فصل جلسة المشترك من الراوتر")
+
+
 @app.post("/api/routers")
 async def api_create_router(request: Request):
     if not require_roles(request, {"admin"}):
