@@ -393,7 +393,7 @@ def create_nas(request: Request, nasname: str = Form(...), shortname: str = Form
     except Exception:
         return page('<section class="panel"><h1>تعذرت إضافة الجهاز</h1><p>قد يكون العنوان مسجلاً مسبقاً أو توجد مشكلة في قاعدة البيانات.</p><a href="/nas">عودة</a></section>')
     try:
-        subprocess.run(["systemctl", "restart", "freeradius"], capture_output=True, text=True, timeout=20, check=True)
+        subprocess.run(["sudo", "-n", "/usr/local/sbin/rmp-privileged-action", "restart-freeradius"], capture_output=True, text=True, timeout=20, check=True)
     except (OSError, subprocess.SubprocessError):
         return page('<section class="panel"><h1>تم حفظ الجهاز لكن تعذرت إعادة تشغيل FreeRADIUS</h1><p>تحقق من إعداد الخدمة ثم أعد تشغيلها.</p><a href="/nas">العودة</a></section>')
     return RedirectResponse("/nas", status_code=303)
@@ -408,7 +408,7 @@ def remove_nas(request: Request, nas_id: int):
     except Exception:
         return page('<section class="panel">تعذر حذف الجهاز. <a href="/nas">عودة</a></section>')
     try:
-        subprocess.run(["systemctl", "restart", "freeradius"], capture_output=True, text=True, timeout=20, check=True)
+        subprocess.run(["sudo", "-n", "/usr/local/sbin/rmp-privileged-action", "restart-freeradius"], capture_output=True, text=True, timeout=20, check=True)
     except (OSError, subprocess.SubprocessError):
         return page('<section class="panel"><h1>تم حذف الجهاز لكن تعذرت إعادة تشغيل FreeRADIUS</h1><p>تحقق من إعداد الخدمة ثم أعد تشغيلها.</p><a href="/nas">العودة</a></section>')
     return RedirectResponse("/nas", status_code=303)
@@ -485,8 +485,7 @@ def update_system(request: Request):
         )
     try:
         result = subprocess.run(
-            ["systemd-run", "--quiet", "--unit=radius-manager-pro-update",
-             "--collect", "/bin/bash", str(updater)],
+            ["sudo", "-n", "/usr/local/sbin/rmp-privileged-action", "update"],
             capture_output=True, text=True, timeout=10, check=False
         )
         if result.returncode != 0:
