@@ -1299,6 +1299,8 @@ def api_delete_router(request: Request, nas_id: int):
         raise HTTPException(status_code=403, detail="administrator permission required")
     try:
         return {"ok": True, "deleted": radius_store.delete_nas(nas_id)}
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     except Exception:
         logger.exception("NAS deletion API failed")
         raise HTTPException(status_code=503, detail="تعذر حذف الراوتر")
