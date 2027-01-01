@@ -465,13 +465,13 @@ def update_system_status(request: Request):
         log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.is_file() else ""
         log_lines = log_text.splitlines()
         latest = log_lines[-80:]
-        completed = any("===== Update completed:" in line for line in latest)
-        started = any("===== Update started:" in line for line in latest)
+        start_index = max((i for i, line in enumerate(latest) if "===== Update started:" in line), default=-1)
+        complete_index = max((i for i, line in enumerate(latest) if "===== Update completed:" in line), default=-1)
         active = subprocess.run(
             ["systemctl", "is-active", "radius-manager-pro-update.service"],
             capture_output=True, text=True, timeout=3, check=False
         ).stdout.strip() == "active"
-        status = "running" if active else ("success" if completed else ("failed" if started else "unknown"))
+        status = "running" if active else ("success" if complete_index > start_index >= 0 else ("failed" if start_index >= 0 else "unknown"))
         return {"status": status, "log": "\\n".join(latest)}
     except (OSError, subprocess.SubprocessError):
         logger.exception("Could not read update status")
