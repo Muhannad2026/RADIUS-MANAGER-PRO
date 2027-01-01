@@ -84,11 +84,7 @@ def save_plan(name, rate_limit, validity_days, price=0, data_limit="غير مح�
             "INSERT INTO radgroupcheck(groupname,attribute,op,value) VALUES(%s,'Simultaneous-Use',':=',%s)",
             (group_name, str(devices)),
         )
-        if data_bytes is not None:
-            cur.execute(
-                "INSERT INTO radgroupreply(groupname,attribute,op,value) VALUES(%s,'Mikrotik-Total-Limit',':=',%s)",
-                (group_name, str(data_bytes)),
-            )
+        # Data quotas are enforced from FreeRADIUS accounting for both PPPoE and HotSpot.
         c.commit()
         return plan_id
     except Exception:
@@ -139,11 +135,6 @@ def update_plan(plan_id, name, rate_limit, validity_days, price=0, data_limit="�
             "DELETE FROM radgroupreply WHERE groupname=%s AND attribute='Mikrotik-Total-Limit'",
             (group_name,),
         )
-        if data_bytes is not None:
-            cur.execute(
-                "INSERT INTO radgroupreply(groupname,attribute,op,value) VALUES(%s,'Mikrotik-Total-Limit',':=',%s)",
-                (group_name, str(data_bytes)),
-            )
         c.commit()
     except Exception:
         c.rollback()
