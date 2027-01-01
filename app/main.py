@@ -1040,11 +1040,13 @@ async def api_update_subscriber(request: Request, subscriber_id: int):
             enabled = str(payload["status"]) != "disabled"
             radius_store.set_subscriber_enabled(subscriber_id, enabled)
             if not enabled:
-                try:
-                    disconnect_subscriber_session(subscriber_id)
-                except Exception:
-                    logger.exception("Subscriber disabled but live disconnect failed for %s", subscriber_id)
+                # Keep the account rejected in RADIUS, and report clearly if a
+                # live session cannot be confirmed/disconnected on its router.
+                disconnect_subscriber_session(subscriber_id)
         return {"ok": True, "id": subscriber_id}
+    except RouterOSError as exc:
+        logger.warning("Subscriber disabled but live disconnect is pending for %s: %s", subscriber_id, type(exc).__name__)
+        raise HTTPException(status_code=502, detail="تم إيقاف تسجيل الدخول، لكن تعذر تأكيد فصل الجلسة الحالية من الراوتر")
     except (KeyError, TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc) or "invalid subscriber data")
     except Exception:
@@ -1090,35 +1092,15 @@ def api_toggle_subscriber(request: Request, subscriber_id: int):
             raise ValueError("subscriber not found")
         enabled = not bool(current["enabled"])
         radius_store.set_subscriber_enabled(subscriber_id, enabled)
-        disconnected = 0
+        disconnected = False
         if not enabled:
-            username = str(current["username"])
-            service = current.get("service_type") or "pppoe"
-            for router in radius_store.list_managed_routers():
-                if current.get("router_id") and int(router["id"]) != int(current["router_id"]):
-                    continue
-                try:
-                    credentials = radius_store.get_routeros_credentials(router["id"])
-                    if not credentials:
-                        continue
-                    client = RouterOSClient(
-                        credentials["rest_url"],
-                        credentials["api_username"],
-                        credentials["api_password"],
-                    )
-                    sessions = client.ppp_active() if service == "pppoe" else client.hotspot_active()
-                    for session in sessions:
-                        active_user = str(session.get("name") or session.get("user") or "")
-                        item_id = str(session.get(".id") or "")
-                        if active_user == username and item_id:
-                            client.disconnect(service, item_id)
-                            disconnected += 1
-                except Exception as exc:
-                    logger.info(
-                        "Could not disconnect disabled subscriber %s on NAS %s: %s",
-                        username, router["id"], type(exc).__name__
-                    )
-        return {"ok": True, "enabled": enabled, "disconnected_sessions": disconnected}
+            disconnected = disconnect_subscriber_session(subscriber_id)
+        return {"ok": True, "enabled": enabled, "disconnected_sessions": 1 if disconnected else 0}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except RouterOSError as exc:
+        logger.warning("Subscriber status changed but router disconnect is pending for %s: %s", subscriber_id, type(exc).__name__)
+        raise HTTPException(status_code=502, detail="تم إيقاف تسجيل الدخول، لكن تعذر تأكيد فصل الجلسة الحالية من الراوتر")
     except Exception:
         logger.exception("Subscriber status API failed")
         raise HTTPException(status_code=400, detail="تعذر تغيير حالة المشترك")
@@ -1129,12 +1111,14 @@ def api_delete_subscriber(request: Request, subscriber_id: int):
     if not require_roles(request, ["admin"]):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
-        try:
-            disconnect_subscriber_session(subscriber_id)
-        except Exception:
-            logger.exception("Subscriber deletion requested but live disconnect failed for %s", subscriber_id)
+        # Do not remove RADIUS credentials while a live session may still be
+        # active or the router state cannot be verified.
+        disconnect_subscriber_session(subscriber_id)
         radius_store.delete_subscriber(subscriber_id)
         return {"ok": True, "id": subscriber_id}
+    except RouterOSError as exc:
+        logger.warning("Subscriber deletion blocked because router state is unknown for %s: %s", subscriber_id, type(exc).__name__)
+        raise HTTPException(status_code=502, detail="تعذر التأكد من فصل جلسة المشترك؛ لم يتم حذف الحساب")
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     except Exception:
