@@ -24,6 +24,13 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
 fi
 
 git fetch --prune origin "$BRANCH"
+# Update the intended deployment branch even when the server was cloned
+# from main or an older temporary branch. Never force-reset local commits.
+if git show-ref --verify --quiet "refs/heads/$BRANCH"; then
+  git checkout "$BRANCH"
+else
+  git checkout -b "$BRANCH" "origin/$BRANCH"
+fi
 git pull --ff-only origin "$BRANCH"
 
 # Keep the application TCP connection (127.0.0.1) and FreeRADIUS localhost
