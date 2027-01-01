@@ -15,6 +15,7 @@ Arabic-first MikroTik and FreeRADIUS management platform.
 - Subscriber and plan management
 - MikroTik NAS client registration, listing, and removal through the FreeRADIUS SQL `nas` table
 - Read-only RADIUS accounting sessions and traffic usage view (latest 200 `radacct` records)
+- Subscriber enable/disable controls and plan-duration renewal from the subscribers page
 - FreeRADIUS SQL integration
 - Authenticated in-dashboard updater that fetches the latest `main` branch from GitHub
 - Dependency installation, FreeRADIUS configuration validation, and service restart during updates
