@@ -64,7 +64,7 @@ def main():
     for subscriber in by_id.values():
         count = disconnect_expired(subscriber, routers)
         logger.info(
-            "Expired subscriber %s: disconnected sessions=%s",
+            "Subscriber enforcement %s: disconnected sessions=%s",
             subscriber["username"],
             count,
         )
