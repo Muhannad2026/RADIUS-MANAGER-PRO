@@ -34,7 +34,7 @@ def password_matches(candidate: str) -> bool:
 
 
 def page(body: str, title: str = "RADIUS MANAGER PRO") -> HTMLResponse:
-    admin_titles = {"لوحة التحكم", "إدارة الباقات", "إدارة المشتركين", "تعديل المشترك", "إدارة أجهزة MikroTik", "تحديث النظام", "جاري تحديث النظام", "الجلسات والاستهلاك"}
+    admin_titles = {"لوحة التحكم", "إدارة الباقات", "إدارة المشتركين", "تعديل المشترك", "إدارة أجهزة MikroTik", "إعداد الراوتر", "تحديث النظام", "جاري تحديث النظام", "الجلسات والاستهلاك"}
     if title in admin_titles:
         links = [
             ("/", "لوحة التحكم", "⌂"),
@@ -42,10 +42,11 @@ def page(body: str, title: str = "RADIUS MANAGER PRO") -> HTMLResponse:
             ("/plans", "الباقات والسرعات", "◈"),
             ("/nas", "أجهزة MikroTik", "▣"),
             ("/routers", "ربط الراوترات", "⌁"),
+            ("/settings/router-setup", "وضع إعداد الراوتر", "⚙"),
             ("/sessions/live", "الجلسات الحية", "◉"),
             ("/sessions", "الجلسات والاستهلاك", "◷"),
         ]
-        active = {"/": "لوحة التحكم", "/subscribers": "إدارة المشتركين", "/subscribers/edit": "تعديل المشترك", "/plans": "إدارة الباقات", "/nas": "إدارة أجهزة MikroTik", "/sessions": "الجلسات والاستهلاك"}.get(
+        active = {"/": "لوحة التحكم", "/subscribers": "إدارة المشتركين", "/subscribers/edit": "تعديل المشترك", "/plans": "إدارة الباقات", "/nas": "إدارة أجهزة MikroTik", "/settings/router-setup": "إعداد الراوتر", "/sessions": "الجلسات والاستهلاك"}.get(
             { "لوحة التحكم": "/", "إدارة المشتركين": "/subscribers", "تعديل المشترك": "/subscribers/edit", "إدارة الباقات": "/plans", "إدارة أجهزة MikroTik": "/nas", "الجلسات والاستهلاك": "/sessions" }.get(title, ""), ""
         )
         nav = "".join(
@@ -436,6 +437,46 @@ def update_system(request: Request):
 from app.routeros import RouterOSClient, RouterOSError
 from fastapi import HTTPException
 
+
+
+
+@app.get("/settings/router-setup", response_class=HTMLResponse)
+def router_setup_settings_page(request: Request):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        mode = radius_store.get_router_setup_mode()
+        automatic_selected = "selected" if mode == "automatic" else ""
+        manual_selected = "selected" if mode == "manual" else ""
+        body = f"""<section class='panel'><a href='/'>الرئيسية</a><h1>اختيار طريقة إعداد MikroTik</h1>
+<p>اختر الطريقة التي تناسب مسؤول الشبكة. يمكن تغيير الاختيار لاحقاً.</p>
+<form method='post' action='/settings/router-setup'>
+<label for='router_setup_mode'>طريقة الإعداد</label>
+<select id='router_setup_mode' name='router_setup_mode' required>
+<option value='manual' {manual_selected}>يدوي — إعداد الراوتر يتم خارج اللوحة</option>
+<option value='automatic' {automatic_selected}>تلقائي — تجهيز إعدادات الراوتر من خلال معالج اللوحة</option>
+</select>
+<button type='submit'>حفظ الاختيار</button></form>
+<p><strong>تنبيه:</strong> اختيار التلقائي يحفظ تفضيلك. قبل تنفيذ أي تغيير على الراوتر، سيطلب النظام تحديد الواجهات ومجمعات العناوين ومراجعة ملخص التغييرات وتأكيد تطبيقها.</p>
+<p>في الوضع اليدوي تبقى إدارة الحسابات والمصادقة والسرعات عبر RADIUS دون أن تعدّل اللوحة إعدادات PPPoE أو HotSpot على الراوتر.</p></section>"""
+        return page(body, "إعداد الراوتر")
+    except Exception:
+        logger.exception("Failed to load router setup settings")
+        return page("<section class='panel'><h1>تعذر تحميل إعدادات الراوتر</h1><p>تحقق من تطبيق ترحيل قاعدة البيانات رقم 003.</p><a href='/'>عودة</a></section>", "إعداد الراوتر")
+
+
+@app.post("/settings/router-setup")
+def save_router_setup_settings(request: Request, router_setup_mode: str = Form(...)):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    if router_setup_mode not in ("automatic", "manual"):
+        return page("<section class='panel'>اختيار غير صالح. <a href='/settings/router-setup'>عودة</a></section>", "إعداد الراوتر")
+    try:
+        radius_store.set_router_setup_mode(router_setup_mode)
+    except Exception:
+        logger.exception("Failed to save router setup mode")
+        return page("<section class='panel'><h1>تعذر حفظ الاختيار</h1><p>تحقق من تطبيق ترحيل قاعدة البيانات رقم 003.</p><a href='/settings/router-setup'>عودة</a></section>", "إعداد الراوتر")
+    return RedirectResponse("/settings/router-setup", status_code=303)
 
 @app.get("/routers", response_class=HTMLResponse)
 def routers_page(request: Request):
