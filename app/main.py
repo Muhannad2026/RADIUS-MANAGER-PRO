@@ -570,13 +570,20 @@ def dashboard_data(request: Request):
             if item.get("acctstoptime") is None
         }
         now = datetime.now()
-        plan_rows = [{
-            "id": int(p["id"]), "name": p["name"], "rate_limit": p["rate_limit"],
-            "validity_days": int(p["validity_days"]),
-            "price": float(p.get("price") or 0),
-            "data_limit": p.get("data_limit") or "غير محدود",
-            "devices": int(p.get("devices") or 1)
-        } for p in plans]
+        plan_rows = []
+        for p in plans:
+            rate_parts = str(p.get("rate_limit") or "0/0").split("/", 1)
+            plan_rows.append({
+                "id": int(p["id"]), "name": p["name"], "rate_limit": p["rate_limit"],
+                "validity_days": int(p["validity_days"]),
+                "duration": int(p["validity_days"]),
+                "price": float(p.get("price") or 0),
+                "data_limit": p.get("data_limit") or "غير محدود",
+                "dataLimit": p.get("data_limit") or "غير محدود",
+                "devices": int(p.get("devices") or 1),
+                "download": rate_parts[0],
+                "upload": rate_parts[1] if len(rate_parts) > 1 else rate_parts[0],
+            })
         subscriber_rows = []
         for s in subscribers:
             expiry = s.get("expires_at")
@@ -588,16 +595,23 @@ def dashboard_data(request: Request):
             )
             expired = bool(expiry and expiry < expiry_now)
             username = str(s.get("username") or "")
+            service_type = s.get("service_type") or "pppoe"
             subscriber_rows.append({
                 "id": int(s["id"]), "username": username, "full_name": s["full_name"],
+                "fullName": s["full_name"],
                 "plan_id": int(s["plan_id"]) if s.get("plan_id") is not None else None,
+                "packageId": int(s["plan_id"]) if s.get("plan_id") is not None else None,
                 "plan_name": s.get("plan_name") or "غير محدد",
-                "expires_at": iso(expiry), "enabled": enabled,
+                "expires_at": iso(expiry), "endDate": iso(expiry),
+                "startDate": iso(s.get("created_at")),
+                "enabled": enabled,
                 "status": "disabled" if not enabled else ("expired" if expired else "active"),
                 "online": username in active_usernames,
-                "service_type": s.get("service_type") or "pppoe",
+                "service_type": service_type,
+                "type": "PPPoE" if service_type == "pppoe" else "Hotspot",
                 "phone": s.get("phone") or "",
                 "router_id": s.get("router_id"),
+                "routerId": s.get("router_id"),
                 "ip": s.get("framed_ip") or "",
                 "mac": s.get("mac_address") or "",
                 "plan_price": float(s.get("plan_price") or 0),
@@ -630,13 +644,16 @@ def dashboard_data(request: Request):
             "id": int(u["id"]), "name": u["full_name"], "username": u["username"],
             "role": role_labels.get(u["role"], u["role"]), "role_key": u["role"],
             "status": "active" if u["enabled"] else "disabled",
-            "enabled": bool(u["enabled"]), "last_login": iso(u.get("last_login"))
+            "enabled": bool(u["enabled"]), "last_login": iso(u.get("last_login")),
+            "lastLogin": iso(u.get("last_login"))
         } for u in admin_users if u["username"] != ADMIN_USER])
         invoice_rows = [{
             "id": int(i["id"]),
             "subscriber_id": int(i["subscriber_id"]),
+            "subscriberId": int(i["subscriber_id"]),
             "username": i["username"],
             "full_name": i["full_name"],
+            "fullName": i["full_name"],
             "amount": float(i["amount"]),
             "paid": float(i["paid"]),
             "remaining": float(i["amount"]) - float(i["paid"]),
