@@ -176,6 +176,7 @@ def save_subscriber(username, password, full_name, plan_id, expires_at, service_
             (username, plan[0]),
         )
         c.commit()
+        return subscriber_id
     except Exception:
         c.rollback()
         raise
