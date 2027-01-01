@@ -539,8 +539,8 @@
     panel.innerHTML =
       '<div class="flex flex-wrap items-center justify-between gap-3">' +
         '<div><h3 class="font-bold text-base">تحديث النظام</h3>' +
-        '<p class="text-xs text-slate-400 mt-1">جلب آخر إصدار من GitHub وتطبيقه على خادم Ubuntu.</p></div>' +
-        '<button id="rmpGithubUpdateButton" type="button" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">تحديث النظام من GitHub</button>' +
+        '<p class="text-xs text-slate-400 mt-1">تنزيل التحديث وتطبيقه على الخادم.</p></div>' +
+        '<button id="rmpGithubUpdateButton" type="button" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">تحديث النظام</button>' +
       '</div>' +
       '<p id="rmpGithubUpdateState" class="text-sm mt-4 text-slate-500">حالة التحديث: لم يتم طلب تحديث جديد.</p>' +
       '<div id="rmpGithubProgressWrap" class="hidden mt-4"><div class="flex items-center justify-between gap-3 text-xs mb-2"><span id="rmpGithubUpdateStage">بانتظار بدء التحديث</span><strong id="rmpGithubUpdatePercent">0%</strong></div><div class="h-3 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div id="rmpGithubUpdateBar" class="h-full rounded-full bg-indigo-600 transition-all duration-500" style="width:0%"></div></div></div>';
@@ -569,13 +569,13 @@
     const labels = {
       running: "التحديث قيد التنفيذ… لا تغلق هذه الصفحة.",
       success: "اكتمل التحديث بنجاح. تم تطبيق الملفات وإعادة تشغيل الخدمات.",
-      failed: "فشل التحديث. راجع سجل التنفيذ أدناه.",
+      failed: "تعذر إكمال التحديث. يمكنك إعادة المحاولة.",
       unknown: "حالة التحديث غير معروفة؛ لم يصل تأكيد من خدمة التحديث."
     };
     state.textContent = labels[data.status] || ("حالة التحديث: " + String(data.status || "unknown"));
     state.className = "text-sm mt-4 " + (data.status === "failed" ? "text-rose-500" : data.status === "success" ? "text-emerald-500" : "text-slate-500");
     button.disabled = data.status === "running";
-    button.textContent = data.status === "running" ? "التحديث جارٍ…" : "تحديث النظام من GitHub";
+    button.textContent = data.status === "running" ? "التحديث جارٍ…" : "تحديث النظام";
     button.classList.toggle("opacity-60", button.disabled);
     button.classList.toggle("cursor-not-allowed", button.disabled);
   }
@@ -600,7 +600,7 @@
     const button = document.getElementById("rmpGithubUpdateButton");
     const state = document.getElementById("rmpGithubUpdateState");
     if (!button || button.disabled) return;
-    if (!confirm("سيتم جلب آخر تحديث من فرع المشروع وتطبيقه على خادم Ubuntu، وقد يعاد تشغيل خدمات RADIUS Manager وFreeRADIUS. هل تريد المتابعة؟")) return;
+    if (!confirm("سيتم تحديث النظام وقد يعاد تشغيل خدمات RADIUS Manager وFreeRADIUS. هل تريد المتابعة؟")) return;
     if (updatePollTimer) clearTimeout(updatePollTimer);
     updatePollAttempts = 0;
     button.disabled = true;
