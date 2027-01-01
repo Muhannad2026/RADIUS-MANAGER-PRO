@@ -438,6 +438,55 @@ def renew_subscriber(subscriber_id):
         c.close()
 
 
+def renew_subscriber_with_invoice(subscriber_id):
+    """Renew a subscriber and create its unpaid invoice in one MariaDB transaction."""
+    c = connection()
+    try:
+        cur = c.cursor(dictionary=True)
+        cur.execute(
+            """SELECT s.username,s.expires_at,p.validity_days,p.price
+               FROM rmp_subscribers s JOIN rmp_plans p ON p.id=s.plan_id
+               WHERE s.id=%s FOR UPDATE""",
+            (subscriber_id,),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise ValueError("subscriber not found")
+        now = datetime.now()
+        base = row["expires_at"]
+        if base < now:
+            base = now
+        new_expiry = base + __import__("datetime").timedelta(days=int(row["validity_days"]))
+        cur.execute(
+            "UPDATE rmp_subscribers SET expires_at=%s,enabled=1 WHERE id=%s",
+            (new_expiry, subscriber_id),
+        )
+        cur.execute(
+            "UPDATE radcheck SET value=%s WHERE username=%s AND attribute='Expiration'",
+            (new_expiry.strftime("%d %b %Y %H:%M:%S"), row["username"]),
+        )
+        cur.execute(
+            "DELETE FROM radcheck WHERE username=%s AND attribute='Auth-Type'",
+            (row["username"],),
+        )
+        amount = float(row.get("price") or 0)
+        invoice_id = None
+        if amount > 0:
+            cur.execute(
+                """INSERT INTO rmp_invoices(subscriber_id,amount,paid,invoice_date,method,notes)
+                   VALUES(%s,%s,0,CURDATE(),%s,%s)""",
+                (int(subscriber_id), amount, "غير محدد", "تجديد اشتراك - بانتظار الدفع"),
+            )
+            invoice_id = cur.lastrowid
+        c.commit()
+        return {"expires_at": new_expiry, "invoice_id": invoice_id, "invoice_amount": amount}
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
 # Encrypted RouterOS REST credentials, separate from RADIUS shared secrets.
 def save_routeros_credentials(nas_id, rest_url, api_username, api_password):
     from app.routeros import RouterOSClient
