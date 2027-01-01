@@ -4,7 +4,7 @@ set -Eeuo pipefail
 APP_DIR="/opt/radius-manager-pro"
 ENV_FILE="/etc/radius-manager-pro.env"
 LOG_FILE="/var/log/radius-manager-pro-update.log"
-BRANCH="${RMP_UPDATE_BRANCH:-feature/pppoe-hotspot-real-integration}"
+BRANCH="${RMP_UPDATE_BRANCH:-main}"
 
 touch "$LOG_FILE"
 chown root:rmpapp "$LOG_FILE"
