@@ -1,4 +1,7 @@
 import os
+import hashlib
+import hmac
+import secrets
 from datetime import datetime
 from app.routeros import encrypt_password, decrypt_password
 import mysql.connector
@@ -536,6 +539,141 @@ def record_invoice_payment(invoice_id, payment_amount=None):
         )
         c.commit()
         return remaining - amount_to_pay
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+# Operator accounts use salted PBKDF2 hashes; plaintext passwords are never stored.
+_ADMIN_ROLES = {"admin", "sales", "support", "accountant"}
+_ADMIN_HASH_ITERATIONS = 310000
+
+
+def _hash_admin_password(password):
+    if not isinstance(password, str) or len(password) < 10 or len(password) > 256:
+        raise ValueError("كلمة المرور يجب أن تكون بين 10 و256 حرفاً")
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _ADMIN_HASH_ITERATIONS)
+    return "pbkdf2_sha256$" + str(_ADMIN_HASH_ITERATIONS) + "$" + salt.hex() + "$" + digest.hex()
+
+
+def _verify_admin_password(password, encoded):
+    try:
+        algorithm, iterations, salt_hex, digest_hex = encoded.split("$", 3)
+        if algorithm != "pbkdf2_sha256":
+            return False
+        digest = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), int(iterations)
+        )
+        return hmac.compare_digest(digest.hex(), digest_hex)
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
+def authenticate_admin_user(username, password):
+    c = connection()
+    try:
+        cur = c.cursor(dictionary=True)
+        cur.execute(
+            "SELECT id,full_name,username,password_hash,role,enabled "
+            "FROM rmp_admin_users WHERE username=%s LIMIT 1",
+            (username,),
+        )
+        user = cur.fetchone()
+        if not user or not user["enabled"] or not _verify_admin_password(password, user["password_hash"]):
+            return None
+        cur2 = c.cursor()
+        cur2.execute("UPDATE rmp_admin_users SET last_login=NOW() WHERE id=%s", (user["id"],))
+        c.commit()
+        return {
+            "id": int(user["id"]), "full_name": user["full_name"],
+            "username": user["username"], "role": user["role"]
+        }
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def list_admin_users():
+    c = connection()
+    try:
+        cur = c.cursor(dictionary=True)
+        cur.execute(
+            "SELECT id,full_name,username,role,enabled,last_login,created_at "
+            "FROM rmp_admin_users ORDER BY id"
+        )
+        return cur.fetchall()
+    finally:
+        c.close()
+
+
+def create_admin_user(full_name, username, password, role):
+    full_name = str(full_name).strip()
+    username = str(username).strip()
+    if not full_name or len(full_name) > 120 or not username or len(username) > 64:
+        raise ValueError("بيانات المستخدم غير صحيحة")
+    if role not in _ADMIN_ROLES:
+        raise ValueError("دور المستخدم غير صالح")
+    password_hash = _hash_admin_password(password)
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute(
+            "INSERT INTO rmp_admin_users(full_name,username,password_hash,role,enabled) "
+            "VALUES(%s,%s,%s,%s,1)",
+            (full_name, username, password_hash, role),
+        )
+        user_id = cur.lastrowid
+        c.commit()
+        return user_id
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def update_admin_user(user_id, full_name, role, enabled, password=None):
+    if role not in _ADMIN_ROLES or not str(full_name).strip() or len(str(full_name)) > 120:
+        raise ValueError("بيانات المستخدم غير صحيحة")
+    c = connection()
+    try:
+        cur = c.cursor()
+        if password:
+            password_hash = _hash_admin_password(password)
+            cur.execute(
+                "UPDATE rmp_admin_users SET full_name=%s,role=%s,enabled=%s,password_hash=%s WHERE id=%s",
+                (str(full_name).strip(), role, int(bool(enabled)), password_hash, user_id),
+            )
+        else:
+            cur.execute(
+                "UPDATE rmp_admin_users SET full_name=%s,role=%s,enabled=%s WHERE id=%s",
+                (str(full_name).strip(), role, int(bool(enabled)), user_id),
+            )
+        if cur.rowcount == 0:
+            cur.execute("SELECT id FROM rmp_admin_users WHERE id=%s", (user_id,))
+            if not cur.fetchone():
+                raise ValueError("user not found")
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def delete_admin_user(user_id):
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute("DELETE FROM rmp_admin_users WHERE id=%s", (user_id,))
+        deleted = cur.rowcount > 0
+        c.commit()
+        return deleted
     except Exception:
         c.rollback()
         raise
