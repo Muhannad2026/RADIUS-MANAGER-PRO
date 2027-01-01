@@ -59,6 +59,43 @@ else
   git checkout -b "$BRANCH" "origin/$BRANCH"
 fi
 git pull --ff-only origin "$BRANCH"
+
+# Keep the web application unprivileged. Only the root-owned helper may
+# start the updater or restart FreeRADIUS, with fixed allow-listed actions.
+if ! id -u rmpapp >/dev/null 2>&1; then
+  useradd --system --home-dir /var/lib/radius-manager-pro --shell /usr/sbin/nologin rmpapp
+fi
+install -d -o rmpapp -g rmpapp -m 0750 /var/lib/radius-manager-pro
+chown root:rmpapp "$ENV_FILE"
+chmod 0640 "$ENV_FILE"
+install -o root -g root -m 0755 "$APP_DIR/scripts/rmp-privileged-action" /usr/local/sbin/rmp-privileged-action
+cat > /etc/sudoers.d/radius-manager-pro <<'SUDOERS'
+rmpapp ALL=(root) NOPASSWD: /usr/local/sbin/rmp-privileged-action update, /usr/local/sbin/rmp-privileged-action restart-freeradius
+SUDOERS
+chmod 0440 /etc/sudoers.d/radius-manager-pro
+visudo -cf /etc/sudoers.d/radius-manager-pro
+
+cat > /etc/systemd/system/radius-manager-pro.service <<UNIT
+[Unit]
+Description=RADIUS MANAGER PRO web application
+After=network.target mariadb.service
+[Service]
+Type=simple
+User=rmpapp
+Group=rmpapp
+WorkingDirectory=$APP_DIR
+EnvironmentFile=$ENV_FILE
+ExecStart=$APP_DIR/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8080
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=false
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/radius-manager-pro
+[Install]
+WantedBy=multi-user.target
+UNIT
 progress 35 "تحديث قاعدة البيانات" running
 
 # Keep the application TCP connection (127.0.0.1) and FreeRADIUS localhost
@@ -119,14 +156,16 @@ After=network.target mariadb.service freeradius.service
 
 [Service]
 Type=oneshot
-User=root
+User=rmpapp
+Group=rmpapp
 WorkingDirectory=$APP_DIR
 EnvironmentFile=/etc/radius-manager-pro.env
 ExecStart=$APP_DIR/.venv/bin/python $APP_DIR/scripts/expire_subscribers.py
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
-ReadWritePaths=/var/lib/radius-manager-pro /run
+ProtectHome=true
+ReadWritePaths=/var/lib/radius-manager-pro
 
 EOF
 cat > /etc/systemd/system/radius-manager-pro-expire.timer <<'EOF'
