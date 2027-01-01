@@ -427,6 +427,18 @@ def sessions_page(request: Request):
                     return f"{size:.1f} {unit}"
                 size /= 1024
             return "0 B"
+        usage = radius_store.list_subscriber_usage()
+        usage_rows = "".join(
+            "<tr>"
+            f"<td>{escape(str(item.get('username') or ''))}</td>"
+            f"<td>{escape(str(item.get('data_limit') or 'غير محدود'))}</td>"
+            f"<td>{display_bytes(item.get('used_bytes'))}</td>"
+            f"<td>{display_bytes(item.get('data_limit_bytes') - item.get('used_bytes')) if item.get('data_limit_bytes') is not None else '—'}</td>"
+            f"<td>{f'{item.get(\"usage_percent\", 0):.1f}%' if item.get('data_limit_bytes') is not None else 'غير محدود'}</td>"
+            f"<td>{'تجاوز الحد' if item.get('over_limit') else ('موقوف' if not item.get('enabled') else 'ضمن الحد')}</td>"
+            "</tr>"
+            for item in usage
+        ) or "<tr><td colspan='6'>لا توجد بيانات استهلاك للمشتركين.</td></tr>"
         rows = "".join(
             "<tr>"
             f"<td>{escape(str(item.get('username') or ''))}</td>"
@@ -442,6 +454,10 @@ def sessions_page(request: Request):
 <p>سجلات المحاسبة التي يستقبلها FreeRADIUS من أجهزة MikroTik. آخر 200 جلسة.</p>
 <div class="grid"><article class="card"><span>الجلسات النشطة ضمن السجلات المعروضة</span><strong>{active_count}</strong></article>
 <article class="card"><span>إجمالي السجلات المعروضة</span><strong>{len(sessions)}</strong></article></div>
+<h2>استهلاك المشتركين وحدود الباقات</h2>
+<p>يُحسب مجموع التحميل والرفع من سجلات المحاسبة منذ بداية فترة الاستخدام الحالية.</p>
+<table><tr><th>المشترك</th><th>حد الباقة</th><th>المستخدم</th><th>المتبقي</th><th>النسبة</th><th>الحالة</th></tr>{usage_rows}</table>
+<h2>سجلات الجلسات</h2>
 <table><tr><th>المستخدم</th><th>جهاز NAS</th><th>IP المشترك</th><th>بداية الجلسة</th><th>الحالة</th><th>التحميل</th><th>الرفع</th></tr>{rows}</table>
 <p>تعتمد دقة الحالة والاستهلاك على وصول رسائل Accounting من الراوتر إلى FreeRADIUS.</p></section>"""
         return page(body, "الجلسات والاستهلاك")
