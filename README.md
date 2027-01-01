@@ -18,11 +18,11 @@ Arabic-first MikroTik and FreeRADIUS management platform.
 - FreeRADIUS SQL tables are used for authentication, authorization, accounting, and NAS registration.
 - RouterOS management uses the HTTPS REST API and requires valid TLS trust and a dedicated RouterOS account.
 - Live router status and session disconnection require a configured RouterOS REST connection.
-- The in-dashboard updater starts the privileged system update task through systemd. Detailed diagnostics are kept in `/var/log/radius-manager-pro-update.log` for server administrators; the dashboard displays only the progress percentage and current stage.
+- The dashboard runs as the dedicated unprivileged `rmpapp` account. A root-owned allow-listed helper grants only two privileged actions: starting the fixed system updater and restarting FreeRADIUS. The in-dashboard updater starts the privileged system update task through systemd. Detailed diagnostics are kept in `/var/log/radius-manager-pro-update.log` for server administrators; the dashboard displays only the progress percentage and current stage.
 
 ## Deployment branch
 
-The installer and updater default to:
+The installer creates the restricted `rmpapp` service account, protects the environment file with group-readable permissions, and installs a sudoers rule for the allow-listed helper. The updater applies the same service isolation to existing installations.\n\nThe installer and updater default to:
 
 `feature/pppoe-hotspot-real-integration`
 
