@@ -18,13 +18,17 @@ Arabic-first MikroTik and FreeRADIUS management platform.
 - FreeRADIUS SQL tables are used for authentication, authorization, accounting, and NAS registration.
 - RouterOS management uses the HTTPS REST API and requires valid TLS trust and a dedicated RouterOS account.
 - Live router status and session disconnection require a configured RouterOS REST connection.
-- Administrator login is throttled per client IP: five failed attempts within a 15-minute window trigger a 15-minute lockout. Successful login clears that IP's failures. Login throttle records are stored in the local SQLite state database. Administrator sessions expire after eight hours; session cookies are configured Secure by default and SameSite=Lax.\n\nThe dashboard runs as the dedicated unprivileged `rmpapp` account. A root-owned allow-listed helper grants only two privileged actions: starting the fixed system updater and restarting FreeRADIUS. The in-dashboard updater starts the privileged system update task through systemd. Detailed diagnostics are kept in `/var/log/radius-manager-pro-update.log` for server administrators; the dashboard displays only the progress percentage and current stage.
+- Administrator login is throttled per client IP: five failed attempts within a 15-minute window trigger a 15-minute lockout. Successful login clears that IP's failures. Login throttle records are stored in the local SQLite state database. Administrator sessions expire after eight hours; session cookies are configured Secure by default and SameSite=Lax.
+
+The dashboard runs as the dedicated unprivileged `rmpapp` account. A root-owned allow-listed helper grants only two privileged actions: starting the fixed system updater and restarting FreeRADIUS. The in-dashboard updater starts the privileged system update task through systemd. Detailed diagnostics are kept in `/var/log/radius-manager-pro-update.log` for server administrators; the dashboard displays only the progress percentage and current stage.
 
 ## Deployment branch
 
-The installer creates the restricted `rmpapp` service account, protects the environment file with group-readable permissions, and installs a sudoers rule for the allow-listed helper. The updater applies the same service isolation to existing installations.\n\nThe installer and updater default to:
+The installer creates the restricted `rmpapp` service account, protects the environment file with group-readable permissions, and installs a sudoers rule for the allow-listed helper. The updater applies the same service isolation to existing installations.
 
-`feature/pppoe-hotspot-real-integration`
+The installer and updater default to:
+
+`main`
 
 This can be overridden with `RMP_UPDATE_BRANCH`. The updater fetches the selected branch, creates and verifies a MariaDB backup before schema changes, applies migrations 002–007, installs Python requirements, validates FreeRADIUS configuration with `freeradius -XC`, restarts managed services, and checks the local dashboard health endpoint before recording the installed release.
 

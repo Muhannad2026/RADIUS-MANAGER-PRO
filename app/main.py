@@ -114,7 +114,7 @@ def password_matches(candidate: str) -> bool:
 
 
 def page(body: str, title: str = "RADIUS MANAGER PRO") -> HTMLResponse:
-    admin_titles = {"لوحة التحكم", "إدارة الباقات", "إدارة المشتركين", "تعديل المشترك", "إدارة أجهزة MikroTik", "إعداد الراوتر", "تحديث النظام", "جاري تحديث النظام", "الجلسات والاستهلاك"}
+    admin_titles = {"لوحة التحكم", "إدارة الباقات", "إدارة المشتركين", "تعديل المشترك", "إدارة أجهزة MikroTik", "إعداد الراوتر", "تحديث النظام", "جاري تحديث النظام", "الجلسات والاستهلاك", "الجلسات الحية", "اختبار اتصال MikroTik"}
     if title in admin_titles:
         links = [
             ("/", "لوحة التحكم", "⌂"),
@@ -126,9 +126,17 @@ def page(body: str, title: str = "RADIUS MANAGER PRO") -> HTMLResponse:
             ("/sessions/live", "الجلسات الحية", "◉"),
             ("/sessions", "الجلسات والاستهلاك", "◷"),
         ]
-        active = {"/": "لوحة التحكم", "/subscribers": "إدارة المشتركين", "/subscribers/edit": "تعديل المشترك", "/plans": "إدارة الباقات", "/nas": "إدارة أجهزة MikroTik", "/settings/router-setup": "إعداد الراوتر", "/sessions": "الجلسات والاستهلاك"}.get(
-            { "لوحة التحكم": "/", "إدارة المشتركين": "/subscribers", "تعديل المشترك": "/subscribers/edit", "إدارة الباقات": "/plans", "إدارة أجهزة MikroTik": "/nas", "الجلسات والاستهلاك": "/sessions" }.get(title, ""), ""
-        )
+        active = {
+            "لوحة التحكم": "لوحة التحكم",
+            "إدارة المشتركين": "إدارة المشتركين",
+            "تعديل المشترك": "إدارة المشتركين",
+            "إدارة الباقات": "الباقات والسرعات",
+            "إدارة أجهزة MikroTik": "أجهزة MikroTik",
+            "اختبار اتصال MikroTik": "ربط الراوترات",
+            "إعداد الراوتر": "وضع إعداد الراوتر",
+            "الجلسات الحية": "الجلسات الحية",
+            "الجلسات والاستهلاك": "الجلسات والاستهلاك",
+        }.get(title, "")
         nav = "".join(
             f'<a class="nav-link{" active" if label == active else ""}" href="{href}"><span class="nav-icon" aria-hidden="true">{symbol}</span><span>{label}</span></a>'
             for href, label, symbol in links
@@ -146,10 +154,11 @@ document.addEventListener('keydown',e=>{{if(e.key==='Escape')closeDrawer();}});
 </script>"""
     else:
         shell_start = body
+    safe_title = escape(str(title))
     return HTMLResponse(f"""<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title}</title><link rel="stylesheet" href="/static/style.css"></head>
+<title>{safe_title}</title><link rel="stylesheet" href="/static/style.css"></head>
 <body><main class="wrap{" app-shell" if title in admin_titles else ""}">{shell_start}</main></body></html>""")
 
 
@@ -231,6 +240,18 @@ def service_state(service: str) -> str:
         return "unknown"
 
 
+def _restart_freeradius() -> bool:
+    try:
+        subprocess.run(
+            ["sudo", "-n", "/usr/local/sbin/rmp-privileged-action", "restart-freeradius"],
+            capture_output=True, text=True, timeout=20, check=True,
+        )
+        return True
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("Could not restart FreeRADIUS: %s", type(exc).__name__)
+        return False
+
+
 @app.get("/", response_class=HTMLResponse)
 def dashboard(request: Request):
     if not require_staff(request):
@@ -288,6 +309,17 @@ def require_staff(request: Request):
 
 def require_admin(request: Request):
     return require_roles(request, {"admin"})
+
+
+def _expiry_allowed_for_edit(new_expiry: datetime, current_expiry, date_only: bool = False) -> bool:
+    now = datetime.now(new_expiry.tzinfo) if getattr(new_expiry, "tzinfo", None) is not None else datetime.now()
+    if new_expiry > now:
+        return True
+    if current_expiry is None or not hasattr(current_expiry, "strftime"):
+        return False
+    if date_only:
+        return new_expiry.date() == current_expiry.date()
+    return new_expiry.strftime("%Y-%m-%dT%H:%M") == current_expiry.strftime("%Y-%m-%dT%H:%M")
 
 
 @app.get("/plans", response_class=HTMLResponse)
@@ -398,8 +430,16 @@ def edit_subscriber(request: Request, subscriber_id: int, full_name: str = Form(
     if not require_roles(request, ["admin","sales"]):
         return RedirectResponse("/login", status_code=303)
     try:
+        current = next((item for item in radius_store.list_subscribers() if item["id"] == subscriber_id), None)
+        if current is None:
+            raise ValueError("subscriber not found")
         expiry = datetime.fromisoformat(expires_at)
-        if not full_name.strip() or len(full_name.strip()) > 120 or (password and len(password) < 8) or expiry <= datetime.now():
+        if (
+            not full_name.strip()
+            or len(full_name.strip()) > 120
+            or (password and len(password) < 8)
+            or not _expiry_allowed_for_edit(expiry, current.get("expires_at"))
+        ):
             raise ValueError("invalid subscriber details")
         radius_store.update_subscriber(subscriber_id, full_name.strip(), plan_id, expiry, password or None, service_type)
     except Exception:
@@ -430,7 +470,6 @@ def renew_subscriber(request: Request, subscriber_id: int):
         # may still be active on an unreachable router.
         disconnect_subscriber_session(subscriber_id)
         radius_store.renew_subscriber_with_invoice(subscriber_id)
-        radius_store.reset_subscriber_usage(subscriber_id)
     except Exception:
         logger.exception("Subscriber renewal or session reset failed")
         return page('<section class="panel"><h1>تعذر إكمال تجديد الاشتراك</h1><p>لم يتم تأكيد فصل الجلسة القديمة أو إعادة ضبط الاستهلاك. تحقق من اتصال الراوتر ثم أعد المحاولة.</p><a href="/subscribers">عودة</a></section>', "إدارة المشتركين")
@@ -494,9 +533,7 @@ def create_nas(request: Request, nasname: str = Form(...), shortname: str = Form
         radius_store.save_nas(address, shortname.strip(), secret, description.strip()[:200], nas_type)
     except Exception:
         return page('<section class="panel"><h1>تعذرت إضافة الجهاز</h1><p>قد يكون العنوان مسجلاً مسبقاً أو توجد مشكلة في قاعدة البيانات.</p><a href="/nas">عودة</a></section>')
-    try:
-        subprocess.run(["sudo", "-n", "/usr/local/sbin/rmp-privileged-action", "restart-freeradius"], capture_output=True, text=True, timeout=20, check=True)
-    except (OSError, subprocess.SubprocessError):
+    if not _restart_freeradius():
         return page('<section class="panel"><h1>تم حفظ الجهاز لكن تعذرت إعادة تشغيل FreeRADIUS</h1><p>تحقق من إعداد الخدمة ثم أعد تشغيلها.</p><a href="/nas">العودة</a></section>')
     return RedirectResponse("/nas", status_code=303)
 
@@ -509,9 +546,7 @@ def remove_nas(request: Request, nas_id: int):
         radius_store.delete_nas(nas_id)
     except Exception:
         return page('<section class="panel">تعذر حذف الجهاز. <a href="/nas">عودة</a></section>')
-    try:
-        subprocess.run(["sudo", "-n", "/usr/local/sbin/rmp-privileged-action", "restart-freeradius"], capture_output=True, text=True, timeout=20, check=True)
-    except (OSError, subprocess.SubprocessError):
+    if not _restart_freeradius():
         return page('<section class="panel"><h1>تم حذف الجهاز لكن تعذرت إعادة تشغيل FreeRADIUS</h1><p>تحقق من إعداد الخدمة ثم أعد تشغيلها.</p><a href="/nas">العودة</a></section>')
     return RedirectResponse("/nas", status_code=303)
 
@@ -1113,21 +1148,34 @@ async def api_update_subscriber(request: Request, subscriber_id: int):
         if current is None:
             raise ValueError("subscriber not found")
         full_name = str(payload.get("full_name") or payload.get("fullName") or "").strip()
-        expiry = datetime.fromisoformat(str(payload.get("expires_at") or payload.get("endDate")))
+        expiry_raw = str(payload.get("expires_at") or payload.get("endDate"))
+        expiry = datetime.fromisoformat(expiry_raw)
         password = str(payload.get("password") or "")
         service_type = str(
             payload.get("service_type") or payload.get("type") or current.get("service_type") or "pppoe"
         ).lower()
         if service_type not in ("pppoe", "hotspot"):
             raise ValueError("invalid service type")
-        if not full_name or len(full_name) > 120 or (password and len(password) < 8) or expiry <= datetime.now():
+        date_only = "T" not in expiry_raw and " " not in expiry_raw
+        if (
+            not full_name
+            or len(full_name) > 120
+            or (password and len(password) < 8)
+            or not _expiry_allowed_for_edit(expiry, current.get("expires_at"), date_only=date_only)
+        ):
             raise ValueError("invalid subscriber details")
         router_was_supplied = "router_id" in payload or "routerId" in payload
         requested_router_id = payload.get("router_id") if "router_id" in payload else payload.get("routerId")
+        if requested_router_id == "":
+            requested_router_id = None
         old_router_id = current.get("router_id")
-        router_changed = (
-            router_was_supplied and requested_router_id is not None
-            and (old_router_id is None or int(requested_router_id) != int(old_router_id))
+        clear_router = router_was_supplied and requested_router_id is None
+        router_changed = router_was_supplied and (
+            (requested_router_id is None and old_router_id is not None)
+            or (
+                requested_router_id is not None
+                and (old_router_id is None or int(requested_router_id) != int(old_router_id))
+            )
         )
         service_changed = service_type != (current.get("service_type") or "pppoe")
         if service_changed or router_changed:
@@ -1142,6 +1190,7 @@ async def api_update_subscriber(request: Request, subscriber_id: int):
             router_id=requested_router_id if router_was_supplied else None,
             framed_ip=payload.get("ip") if "ip" in payload else payload.get("framed_ip"),
             mac_address=payload.get("mac") if "mac" in payload else payload.get("mac_address"),
+            clear_router=clear_router,
         )
         if "status" in payload:
             enabled = str(payload["status"]) != "disabled"
@@ -1444,7 +1493,11 @@ async def api_create_router(request: Request):
             str(payload.get("description") or ""),
             str(payload.get("type") or "other"),
         )
-        return JSONResponse({"ok": True, "id": nas_id}, status_code=201)
+        restarted = _restart_freeradius()
+        body = {"ok": True, "id": nas_id, "freeradius_restarted": restarted}
+        if not restarted:
+            body["warning"] = "تم حفظ الجهاز لكن تعذرت إعادة تشغيل FreeRADIUS"
+        return JSONResponse(body, status_code=201)
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception:
@@ -1466,7 +1519,11 @@ async def api_update_router(request: Request, nas_id: int):
             str(payload.get("type") or "other"),
             payload.get("radius_secret") or payload.get("secret") or None,
         )
-        return {"ok": True, "id": nas_id}
+        restarted = _restart_freeradius()
+        body = {"ok": True, "id": nas_id, "freeradius_restarted": restarted}
+        if not restarted:
+            body["warning"] = "تم تحديث الجهاز لكن تعذرت إعادة تشغيل FreeRADIUS"
+        return body
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except Exception:
@@ -1479,7 +1536,12 @@ def api_delete_router(request: Request, nas_id: int):
     if not require_roles(request, {"admin"}):
         raise HTTPException(status_code=403, detail="administrator permission required")
     try:
-        return {"ok": True, "deleted": radius_store.delete_nas(nas_id)}
+        deleted = radius_store.delete_nas(nas_id)
+        restarted = _restart_freeradius() if deleted else True
+        body = {"ok": True, "deleted": deleted, "freeradius_restarted": restarted}
+        if not restarted:
+            body["warning"] = "تم حذف الجهاز لكن تعذرت إعادة تشغيل FreeRADIUS"
+        return body
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
     except Exception:

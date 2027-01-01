@@ -255,7 +255,8 @@ def save_subscriber(username, password, full_name, plan_id, expires_at, service_
 
 
 def update_subscriber(subscriber_id, full_name, plan_id, expires_at, password=None,
-                      service_type="pppoe", phone=None, router_id=None, framed_ip=None, mac_address=None):
+                      service_type="pppoe", phone=None, router_id=None, framed_ip=None, mac_address=None,
+                      clear_router=False):
     """Update subscriber profile and synchronize its FreeRADIUS credentials."""
     if service_type not in ("pppoe", "hotspot"):
         raise ValueError("invalid service type")
@@ -283,15 +284,26 @@ def update_subscriber(subscriber_id, full_name, plan_id, expires_at, password=No
         plan = cur.fetchone()
         if not plan or not plan[0]:
             raise ValueError("plan not found or not configured")
-        cur.execute(
-            """UPDATE rmp_subscribers
-               SET full_name=%s,plan_id=%s,expires_at=%s,service_type=%s,
-                   phone=COALESCE(%s,phone),router_id=COALESCE(%s,router_id),
-                   framed_ip=COALESCE(%s,framed_ip),mac_address=COALESCE(%s,mac_address)
-               WHERE id=%s""",
-            (full_name, plan_id, expires_at, service_type, phone,
-             router_id, framed_ip, mac_address, subscriber_id),
-        )
+        if clear_router:
+            cur.execute(
+                """UPDATE rmp_subscribers
+                   SET full_name=%s,plan_id=%s,expires_at=%s,service_type=%s,
+                       phone=COALESCE(%s,phone),router_id=NULL,
+                       framed_ip=COALESCE(%s,framed_ip),mac_address=COALESCE(%s,mac_address)
+                   WHERE id=%s""",
+                (full_name, plan_id, expires_at, service_type, phone,
+                 framed_ip, mac_address, subscriber_id),
+            )
+        else:
+            cur.execute(
+                """UPDATE rmp_subscribers
+                   SET full_name=%s,plan_id=%s,expires_at=%s,service_type=%s,
+                       phone=COALESCE(%s,phone),router_id=COALESCE(%s,router_id),
+                       framed_ip=COALESCE(%s,framed_ip),mac_address=COALESCE(%s,mac_address)
+                   WHERE id=%s""",
+                (full_name, plan_id, expires_at, service_type, phone,
+                 router_id, framed_ip, mac_address, subscriber_id),
+            )
         cur.execute(
             "DELETE FROM radcheck WHERE username=%s AND attribute='Expiration'",
             (username,),
