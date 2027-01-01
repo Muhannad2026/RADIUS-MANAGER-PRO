@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Disable expired RADIUS subscribers and disconnect their active RouterOS sessions."""
+"""Enforce subscriber expiry and data quotas, then disconnect active RouterOS sessions."""
 import logging
 
 from app import radius_store
@@ -12,7 +12,7 @@ logging.basicConfig(
 logger = logging.getLogger("rmp-expiration")
 
 
-def disconnect_expired(subscriber, routers):
+def disconnect_enforced_subscriber(subscriber, routers):
     username = str(subscriber["username"])
     service = subscriber.get("service_type") or "pppoe"
     disconnected = 0
@@ -58,11 +58,11 @@ def main():
     by_id.update({int(item["id"]): item for item in pending})
     by_id.update({int(item["id"]): item for item in over_limit})
     if not by_id:
-        logger.info("No expired subscribers")
+        logger.info("No subscribers require expiry or quota enforcement")
         return
     routers = radius_store.list_managed_routers()
     for subscriber in by_id.values():
-        count = disconnect_expired(subscriber, routers)
+        count = disconnect_enforced_subscriber(subscriber, routers)
         logger.info(
             "Subscriber enforcement %s: disconnected sessions=%s",
             subscriber["username"],
