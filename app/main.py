@@ -1057,24 +1057,24 @@ def api_renew_subscriber(request: Request, subscriber_id: int):
     if not require_roles(request, ["admin","sales"]):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
+        # Disconnect first; the store transaction refuses renewal until the
+        # corresponding Accounting-Stop has reached FreeRADIUS.
+        disconnected = disconnect_subscriber_session(subscriber_id)
         result = radius_store.renew_subscriber_with_invoice(subscriber_id)
-        # Start a clean accounting session for the renewed usage period.
-        disconnected = False
-        usage_reset = False
-        try:
-            disconnected = disconnect_subscriber_session(subscriber_id)
-            radius_store.reset_subscriber_usage(subscriber_id)
-            usage_reset = True
-        except Exception:
-            logger.exception("Renewed subscriber but could not safely reset its accounting period: %s", subscriber_id)
         return {
             "ok": True,
             "expires_at": result["expires_at"].isoformat(sep=" "),
             "invoice_id": result["invoice_id"],
             "invoice_amount": result["invoice_amount"],
             "session_reset": bool(disconnected),
-            "usage_reset": usage_reset,
+            "usage_reset": True,
         }
+    except RouterOSError as exc:
+        logger.warning("Subscriber renewal blocked by RouterOS state for %s: %s", subscriber_id, type(exc).__name__)
+        raise HTTPException(status_code=502, detail="تعذر التأكد من فصل جلسة المشترك؛ لم يتم التجديد")
+    except RuntimeError as exc:
+        logger.info("Subscriber renewal waiting for accounting stop for %s", subscriber_id)
+        raise HTTPException(status_code=409, detail=str(exc))
     except Exception:
         logger.exception("Subscriber renewal API failed")
         raise HTTPException(status_code=400, detail="تعذر تجديد الاشتراك")
