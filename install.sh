@@ -59,6 +59,7 @@ mysql -uroot radius < "$APP_DIR/database/migrations/003_router_setup_mode.sql"
 mysql -uroot radius < "$APP_DIR/database/migrations/004_billing_and_dashboard_fields.sql"
 mysql -uroot radius < "$APP_DIR/database/migrations/005_admin_users_and_roles.sql"
 mysql -uroot radius < "$APP_DIR/database/migrations/006_enforce_subscriber_service_type.sql"
+mysql -uroot radius < "$APP_DIR/database/migrations/007_subscriber_data_usage.sql"
 cat > /etc/freeradius/3.0/mods-available/sql <<EOF
 sql {
  driver = "rlm_sql_mysql"
