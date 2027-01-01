@@ -682,3 +682,58 @@ def delete_admin_user(user_id):
         raise
     finally:
         c.close()
+
+
+_DASHBOARD_SETTING_DEFAULTS = {
+    "currency": "IQD",
+    "language": "ar",
+    "api_timeout": "5",
+}
+
+
+def get_dashboard_settings():
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute(
+            "SELECT setting_key,setting_value FROM rmp_settings "
+            "WHERE setting_key IN ('currency','language','api_timeout')"
+        )
+        values = dict(_DASHBOARD_SETTING_DEFAULTS)
+        values.update({key: value for key, value in cur.fetchall()})
+        return {
+            "currency": values["currency"],
+            "language": values["language"],
+            "apiTimeout": int(values["api_timeout"]),
+        }
+    finally:
+        c.close()
+
+
+def set_dashboard_settings(currency="IQD", language="ar", api_timeout=5):
+    if currency not in ("IQD", "USD"):
+        raise ValueError("unsupported currency")
+    if language not in ("ar", "en"):
+        raise ValueError("unsupported language")
+    api_timeout = int(api_timeout)
+    if not 1 <= api_timeout <= 60:
+        raise ValueError("API timeout must be between 1 and 60 seconds")
+    c = connection()
+    try:
+        cur = c.cursor()
+        for key, value in (
+            ("currency", currency),
+            ("language", language),
+            ("api_timeout", str(api_timeout)),
+        ):
+            cur.execute(
+                "INSERT INTO rmp_settings(setting_key,setting_value) VALUES(%s,%s) "
+                "ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)",
+                (key, value),
+            )
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
