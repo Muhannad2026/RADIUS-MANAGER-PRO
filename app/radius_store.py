@@ -183,8 +183,8 @@ def list_subscribers():
         cur = c.cursor(dictionary=True)
         cur.execute(
             """SELECT s.id,s.username,s.full_name,s.plan_id,s.expires_at,s.enabled,s.created_at,
-                      s.service_type,s.phone,s.router_id,s.framed_ip,s.mac_address,
-                      p.name AS plan_name,p.price AS plan_price,p.rate_limit
+                      s.service_type,s.phone,s.router_id,s.framed_ip,s.mac_address,s.usage_reset_at,
+                      p.name AS plan_name,p.price AS plan_price,p.rate_limit,p.data_limit
                FROM rmp_subscribers s
                LEFT JOIN rmp_plans p ON p.id=s.plan_id
                ORDER BY s.id DESC"""
@@ -409,6 +409,56 @@ def delete_nas(nas_id):
         raise
     finally:
         c.close()
+
+def list_subscriber_usage():
+    """Aggregate 64-bit FreeRADIUS accounting counters since each subscriber's usage reset."""
+    c = connection()
+    try:
+        cur = c.cursor(dictionary=True)
+        cur.execute(
+            """SELECT s.id,s.username,s.enabled,s.service_type,s.router_id,s.usage_reset_at,
+                      p.data_limit
+               FROM rmp_subscribers s
+               JOIN rmp_plans p ON p.id=s.plan_id"""
+        )
+        subscribers = cur.fetchall()
+        if not subscribers:
+            return []
+        cur.execute(
+            """SELECT username,
+                      SUM(COALESCE(acctinputgigawords,0)*4294967296 + COALESCE(acctinputoctets,0)
+                        + COALESCE(acctoutputgigawords,0)*4294967296 + COALESCE(acctoutputoctets,0)) AS used_bytes
+               FROM radacct
+               GROUP BY username"""
+        )
+        totals = {row["username"]: int(row["used_bytes"] or 0) for row in cur.fetchall()}
+        result = []
+        for subscriber in subscribers:
+            reset_at = subscriber.get("usage_reset_at")
+            cur.execute(
+                """SELECT COALESCE(SUM(
+                          COALESCE(acctinputgigawords,0)*4294967296 + COALESCE(acctinputoctets,0)
+                        + COALESCE(acctoutputgigawords,0)*4294967296 + COALESCE(acctoutputoctets,0)
+                       ),0) AS used_bytes
+                   FROM radacct
+                   WHERE username=%s AND acctstarttime >= %s""",
+                (subscriber["username"], reset_at),
+            )
+            used = int(cur.fetchone()["used_bytes"] or 0)
+            limit = _data_limit_bytes(subscriber.get("data_limit"))
+            subscriber["used_bytes"] = used
+            subscriber["data_limit_bytes"] = limit
+            subscriber["usage_percent"] = min(100.0, (used / limit * 100.0)) if limit else 0.0
+            subscriber["over_limit"] = bool(limit is not None and used >= limit)
+            result.append(subscriber)
+        return result
+    finally:
+        c.close()
+
+
+def list_over_limit_subscribers():
+    return [item for item in list_subscriber_usage() if item["over_limit"]]
+
 
 def list_sessions(limit=200):
     """Return the latest accounting sessions recorded by FreeRADIUS."""
