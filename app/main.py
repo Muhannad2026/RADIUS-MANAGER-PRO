@@ -96,7 +96,8 @@ def dashboard(request: Request):
 <section class="grid"><article class="card"><span>خدمة FreeRADIUS</span><strong>{freeradius}</strong></article>
 <article class="card"><span>قاعدة بيانات MariaDB</span><strong>{mariadb}</strong></article>
 <article class="card"><span>حالة لوحة التحكم</span><strong class="ok">تعمل</strong></article></section>
-<section class="panel"><h2>إدارة النظام</h2><p><a href="/subscribers">إدارة المشتركين</a>　|　<a href="/plans">إدارة الباقات</a></p><p>دعم HotSpot وPPPoE عبر FreeRADIUS.</p></section><section class="panel"><h2>الوحدات التالية</h2><ul><li>إدارة أجهزة MikroTik (NAS) والمفاتيح المشتركة</li><li>تعديل الحسابات وتجديد الاشتراكات</li><li>الجلسات والاستهلاك وفصل الجلسات المنتهية</li></ul></section>""", "لوحة التحكم")
+<section class="panel"><h2>إدارة النظام</h2><p><a href="/subscribers">إدارة المشتركين</a>　|　<a href="/plans">إدارة الباقات</a></p><p>دعم HotSpot وPPPoE عبر FreeRADIUS.</p></section>
+<section class="panel"><h2>تحديث النظام</h2><p>تحقق من آخر نسخة منشورة في GitHub، ثم حدّث ملفات النظام واعتمادياته وأعد تشغيل الخدمات تلقائياً.</p><form method="post" action="/admin/update" onsubmit="return confirm('هل تريد بدء تحديث النظام من GitHub الآن؟');"><button type="submit">تحديث النظام من GitHub</button></form><p>يتم تسجيل نتيجة التحديث في /var/log/radius-manager-pro-update.log</p></section><section class="panel"><h2>الوحدات التالية</h2><ul><li>إدارة أجهزة MikroTik (NAS) والمفاتيح المشتركة</li><li>تعديل الحسابات وتجديد الاشتراكات</li><li>الجلسات والاستهلاك وفصل الجلسات المنتهية</li></ul></section>""", "لوحة التحكم")
 
 
 @app.get("/static/style.css")
@@ -198,3 +199,26 @@ def remove_subscriber(request: Request, subscriber_id: int):
     except Exception:
         return page('<section class="panel">تعذر حذف المشترك. <a href="/subscribers">عودة</a></section>')
     return RedirectResponse("/subscribers", status_code=303)
+
+
+
+@app.post("/admin/update", response_class=HTMLResponse)
+def update_system(request: Request):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    updater = BASE_DIR / "scripts" / "update.sh"
+    if not updater.is_file():
+        return page('<section class="panel"><h1>ملف التحديث غير موجود</h1><p>يجب نشر ملف التحديث على السيرفر أولاً.</p><a href="/">عودة</a></section>', "تحديث النظام")
+    try:
+        result = subprocess.run(
+            ["systemd-run", "--quiet", "--unit=radius-manager-pro-update",
+             "--collect", "/bin/bash", str(updater)],
+            capture_output=True, text=True, timeout=10, check=False
+        )
+        if result.returncode != 0:
+            detail = escape((result.stderr or result.stdout or "تعذر تشغيل مهمة التحديث")[-1200:])
+            return page(f'<section class="panel"><h1>تعذر بدء التحديث</h1><p>{detail}</p><a href="/">عودة</a></section>', "تحديث النظام")
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        detail = escape(str(exc))
+        return page(f'<section class="panel"><h1>تعذر بدء التحديث</h1><p>{detail}</p><a href="/">عودة</a></section>', "تحديث النظام")
+    return page('<section class="panel"><h1>تم بدء عملية التحديث</h1><p>يجري الآن جلب آخر نسخة من GitHub وتثبيت الاعتماديات وفحص إعداد FreeRADIUS ثم إعادة تشغيل الخدمات. قد تنقطع اللوحة لثوانٍ أثناء إعادة التشغيل.</p><p>يمكنك مراجعة السجل عبر الأمر: <code>tail -n 80 /var/log/radius-manager-pro-update.log</code></p><a href="/">العودة إلى اللوحة</a></section>', "جاري تحديث النظام")
