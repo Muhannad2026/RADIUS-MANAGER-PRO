@@ -245,12 +245,12 @@ def create_nas(request: Request, nasname: str = Form(...), shortname: str = Form
         if nas_type != "other":
             raise ValueError("invalid NAS type")
         radius_store.save_nas(address, shortname.strip(), secret, description.strip()[:200], nas_type)
+    except Exception:
+        return page('<section class="panel"><h1>تعذرت إضافة الجهاز</h1><p>قد يكون العنوان مسجلاً مسبقاً أو توجد مشكلة في قاعدة البيانات.</p><a href="/nas">عودة</a></section>')
     try:
         subprocess.run(["systemctl", "restart", "freeradius"], capture_output=True, text=True, timeout=20, check=True)
     except (OSError, subprocess.SubprocessError):
-        return page('<section class="panel"><h1>تم حفظ التغيير لكن تعذرت إعادة تشغيل FreeRADIUS</h1><p>تحقق من إعداد الخدمة ثم أعد تشغيلها.</p><a href="/nas">العودة</a></section>')
-    except Exception:
-        return page('<section class="panel"><h1>تعذرت إضافة الجهاز</h1><p>قد يكون العنوان مسجلاً مسبقاً أو توجد مشكلة في قاعدة البيانات.</p><a href="/nas">عودة</a></section>')
+        return page('<section class="panel"><h1>تم حفظ الجهاز لكن تعذرت إعادة تشغيل FreeRADIUS</h1><p>تحقق من إعداد الخدمة ثم أعد تشغيلها.</p><a href="/nas">العودة</a></section>')
     return RedirectResponse("/nas", status_code=303)
 
 
@@ -260,12 +260,12 @@ def remove_nas(request: Request, nas_id: int):
         return RedirectResponse("/login", status_code=303)
     try:
         radius_store.delete_nas(nas_id)
+    except Exception:
+        return page('<section class="panel">تعذر حذف الجهاز. <a href="/nas">عودة</a></section>')
     try:
         subprocess.run(["systemctl", "restart", "freeradius"], capture_output=True, text=True, timeout=20, check=True)
     except (OSError, subprocess.SubprocessError):
-        return page('<section class="panel"><h1>تم حفظ التغيير لكن تعذرت إعادة تشغيل FreeRADIUS</h1><p>تحقق من إعداد الخدمة ثم أعد تشغيلها.</p><a href="/nas">العودة</a></section>')
-    except Exception:
-        return page('<section class="panel">تعذر حذف الجهاز. <a href="/nas">عودة</a></section>')
+        return page('<section class="panel"><h1>تم حذف الجهاز لكن تعذرت إعادة تشغيل FreeRADIUS</h1><p>تحقق من إعداد الخدمة ثم أعد تشغيلها.</p><a href="/nas">العودة</a></section>')
     return RedirectResponse("/nas", status_code=303)
 
 
