@@ -80,7 +80,7 @@ def health():
 
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
-    if request.session.get("user") == ADMIN_USER:
+    if request.session.get("user"):
         return RedirectResponse("/", status_code=303)
     return page("""<section class="panel narrow"><div class="brand">RADIUS MANAGER PRO</div>
 <h1>تسجيل الدخول</h1><p>لوحة إدارة خدمات RADIUS و MikroTik</p>
@@ -94,11 +94,21 @@ def login_page(request: Request):
 def login(request: Request, username: str = Form(...), password: str = Form(...)):
     if not ADMIN_PASSWORD or not SESSION_SECRET:
         return page('<section class="panel"><h1>الإعداد غير مكتمل</h1><p>لم يتم ضبط بيانات المسؤول ومفتاح الجلسة في ملف البيئة.</p></section>', "الإعداد غير مكتمل")
+    user = None
     if hmac.compare_digest(username, ADMIN_USER) and password_matches(password):
+        user = {"id": 0, "username": ADMIN_USER, "role": "admin"}
+    else:
+        try:
+            user = radius_store.authenticate_admin_user(username, password)
+        except Exception:
+            logger.exception("Operator login database lookup failed")
+    if user:
         request.session.clear()
-        request.session["user"] = ADMIN_USER
+        request.session["user"] = user["username"]
+        request.session["user_id"] = user["id"]
+        request.session["role"] = user["role"]
         return RedirectResponse("/", status_code=303)
-    return page('<section class="panel narrow"><h1>تعذر تسجيل الدخول</h1><p>اسم المستخدم أو كلمة المرور غير صحيحة.</p><a href="/login">المحاولة مجدداً</a></section>', "فشل الدخول")
+    return page('<section class="panel narrow"><h1>تعذر تسجيل الدخول</h1><p>اسم المستخدم أو كلمة المرور غير صحيحة أو أن الحساب موقوف.</p><a href="/login">المحاولة مجدداً</a></section>', "فشل الدخول")
 
 
 @app.post("/logout")
@@ -120,7 +130,7 @@ def service_state(service: str) -> str:
 
 @app.get("/", response_class=HTMLResponse)
 def dashboard(request: Request):
-    if request.session.get("user") != ADMIN_USER:
+    if not require_staff(request):
         return RedirectResponse("/login", status_code=303)
     freeradius = service_state("freeradius")
     mariadb = service_state("mariadb")
@@ -147,8 +157,16 @@ from html import escape
 from app import radius_store
 
 
+def require_roles(request: Request, allowed_roles):
+    return bool(request.session.get("user")) and request.session.get("role") in set(allowed_roles)
+
+
+def require_staff(request: Request):
+    return require_roles(request, {"admin", "sales", "support", "accountant"})
+
+
 def require_admin(request: Request):
-    return request.session.get("user") == ADMIN_USER
+    return require_roles(request, {"admin"})
 
 
 @app.get("/plans", response_class=HTMLResponse)
