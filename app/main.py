@@ -488,7 +488,7 @@ def update_system_status(request: Request):
             status = "failed"
         else:
             status = "unknown"
-        return {"status": status, "log": "\\n".join(log_lines[-80:])}
+        return {"status": status, "log": "\n".join(log_lines[-80:])}
     except (OSError, subprocess.SubprocessError):
         logger.exception("Could not read update status")
         return JSONResponse({"status": "unknown", "log": "تعذر قراءة حالة التحديث."}, status_code=200)
