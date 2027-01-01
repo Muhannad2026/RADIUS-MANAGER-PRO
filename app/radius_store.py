@@ -180,10 +180,13 @@ def delete_subscriber(subscriber_id):
         cur.execute("SELECT username FROM rmp_subscribers WHERE id=%s",(subscriber_id,))
         row=cur.fetchone()
         if not row: return
-        username=row[0]
-        for table in ("radcheck","radreply","radusergroup"):
-            cur.execute(f"DELETE FROM {table} WHERE username=%s",(username,))
-        cur.execute("DELETE FROM rmp_subscribers WHERE id=%s",(subscriber_id,))
+        username = row[0]
+        cur.execute("SELECT COUNT(*) FROM rmp_invoices WHERE subscriber_id=%s", (subscriber_id,))
+        if int(cur.fetchone()[0]) > 0:
+            raise ValueError("لا يمكن حذف مشترك لديه فواتير محفوظة؛ أوقف حسابه بدلاً من حذف سجله")
+        for table in ("radcheck", "radreply", "radusergroup"):
+            cur.execute(f"DELETE FROM {table} WHERE username=%s", (username,))
+        cur.execute("DELETE FROM rmp_subscribers WHERE id=%s", (subscriber_id,))
         c.commit()
     except: c.rollback(); raise
     finally: c.close()
