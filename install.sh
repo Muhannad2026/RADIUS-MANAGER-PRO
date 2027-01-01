@@ -5,7 +5,7 @@ APP_DIR="/opt/radius-manager-pro"
 DATA_DIR="/var/lib/radius-manager-pro"
 ENV_FILE="/etc/radius-manager-pro.env"
 REPO="https://github.com/Muhannad2026/RADIUS-MANAGER-PRO.git"
-BRANCH="${RMP_UPDATE_BRANCH:-feature/pppoe-hotspot-real-integration}"
+BRANCH="${RMP_UPDATE_BRANCH:-main}"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y git curl openssl sudo python3 python3-venv python3-pip freeradius freeradius-mysql mariadb-server

@@ -3,7 +3,7 @@ name: Python application checks
 on:
   push:
     branches:
-      - feature/pppoe-hotspot-real-integration
+      - main
   pull_request:
     branches:
       - main
