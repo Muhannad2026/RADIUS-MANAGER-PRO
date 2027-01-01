@@ -188,6 +188,7 @@
         }
       });
     }
+    if (page === "settings") mountUpdatePanel();
   };
 
   window.switchPage = switchPage;
@@ -522,6 +523,94 @@
       notify("تعذر حذف المستخدم: " + error.message, "error");
     }
   };
+
+
+  let updatePollTimer = null;
+
+  function mountUpdatePanel() {
+    if (currentRole !== "admin") return;
+    const mainContent = document.getElementById("mainContent");
+    if (!mainContent || document.getElementById("rmpGithubUpdatePanel")) return;
+    const settingsForm = mainContent.querySelector('form[onsubmit*="saveSettings"]');
+    const panel = document.createElement("section");
+    panel.id = "rmpGithubUpdatePanel";
+    panel.className = "mt-6 bg-white dark:bg-dark-card border border-slate-200 dark:border-dark-border rounded-2xl p-5 shadow-sm";
+    panel.innerHTML =
+      '<div class="flex flex-wrap items-center justify-between gap-3">' +
+        '<div><h3 class="font-bold text-base">تحديث النظام</h3>' +
+        '<p class="text-xs text-slate-400 mt-1">جلب آخر إصدار من GitHub وتطبيقه على خادم Ubuntu.</p></div>' +
+        '<button id="rmpGithubUpdateButton" type="button" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">تحديث النظام من GitHub</button>' +
+      '</div>' +
+      '<p id="rmpGithubUpdateState" class="text-sm mt-4 text-slate-500">حالة التحديث: لم يتم طلب تحديث جديد.</p>' +
+      '<pre id="rmpGithubUpdateLog" class="hidden mt-3 p-3 rounded-xl bg-slate-950 text-slate-200 text-xs overflow-auto max-h-72 whitespace-pre-wrap" dir="ltr"></pre>';
+    if (settingsForm && settingsForm.parentNode) {
+      settingsForm.insertAdjacentElement("afterend", panel);
+    } else {
+      mainContent.appendChild(panel);
+    }
+    document.getElementById("rmpGithubUpdateButton").addEventListener("click", startDashboardUpdate);
+    refreshDashboardUpdateStatus(false);
+  }
+
+  function setDashboardUpdateView(data) {
+    const state = document.getElementById("rmpGithubUpdateState");
+    const log = document.getElementById("rmpGithubUpdateLog");
+    const button = document.getElementById("rmpGithubUpdateButton");
+    if (!state || !log || !button) return;
+    const labels = {
+      running: "التحديث قيد التنفيذ… لا تغلق هذه الصفحة.",
+      success: "اكتمل التحديث بنجاح. تم تطبيق الملفات وإعادة تشغيل الخدمات.",
+      failed: "فشل التحديث. راجع سجل التنفيذ أدناه.",
+      unknown: "حالة التحديث غير معروفة؛ لم يصل تأكيد من خدمة التحديث."
+    };
+    state.textContent = labels[data.status] || ("حالة التحديث: " + String(data.status || "unknown"));
+    state.className = "text-sm mt-4 " + (data.status === "failed" ? "text-rose-500" : data.status === "success" ? "text-emerald-500" : "text-slate-500");
+    log.textContent = data.log || "لا يوجد سجل متاح بعد.";
+    log.classList.toggle("hidden", !data.log);
+    button.disabled = data.status === "running";
+    button.textContent = data.status === "running" ? "التحديث جارٍ…" : "تحديث النظام من GitHub";
+    button.classList.toggle("opacity-60", button.disabled);
+    button.classList.toggle("cursor-not-allowed", button.disabled);
+  }
+
+  async function refreshDashboardUpdateStatus(continuePolling) {
+    try {
+      const response = await fetch("/admin/update/status", { credentials: "same-origin", headers: { "Accept": "application/json" } });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "تعذر قراءة حالة التحديث");
+      setDashboardUpdateView(data);
+      if (continuePolling && data.status === "running") {
+        updatePollTimer = setTimeout(function () { refreshDashboardUpdateStatus(true); }, 2500);
+      }
+    } catch (error) {
+      const state = document.getElementById("rmpGithubUpdateState");
+      if (state) state.textContent = "تعذر قراءة حالة التحديث: " + error.message;
+    }
+  }
+
+  async function startDashboardUpdate() {
+    const button = document.getElementById("rmpGithubUpdateButton");
+    const state = document.getElementById("rmpGithubUpdateState");
+    const log = document.getElementById("rmpGithubUpdateLog");
+    if (!button || button.disabled) return;
+    if (!confirm("سيتم جلب آخر تحديث من فرع المشروع وتطبيقه على خادم Ubuntu، وقد يعاد تشغيل خدمات RADIUS Manager وFreeRADIUS. هل تريد المتابعة؟")) return;
+    button.disabled = true;
+    button.textContent = "جارٍ بدء التحديث…";
+    if (state) state.textContent = "تم إرسال طلب التحديث إلى خادم Ubuntu…";
+    if (log) { log.textContent = ""; log.classList.add("hidden"); }
+    try {
+      const response = await fetch("/admin/update", { method: "POST", credentials: "same-origin" });
+      if (!response.ok) {
+        const detail = (await response.text()).slice(-1200);
+        throw new Error(detail || ("HTTP " + response.status));
+      }
+      await refreshDashboardUpdateStatus(true);
+    } catch (error) {
+      if (state) state.textContent = "تعذر بدء التحديث: " + error.message;
+      button.disabled = false;
+      button.textContent = "إعادة المحاولة";
+    }
+  }
 
   const main = document.getElementById("mainContent");
   if (main) main.innerHTML = '<div class="p-8 text-center text-slate-400">جاري تحميل بيانات النظام من قاعدة البيانات...</div>';
