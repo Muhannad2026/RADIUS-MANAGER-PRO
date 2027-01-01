@@ -494,17 +494,28 @@ def update_system_status(request: Request):
     try:
         log_text = log_path.read_text(encoding="utf-8", errors="replace") if log_path.is_file() else ""
         log_lines = log_text.splitlines()
-        # Determine the latest run from the complete log, not only the last
-        # 80 lines: FreeRADIUS validation output can push the start marker
-        # outside that display window.
-        start_index = max(
-            (i for i, line in enumerate(log_lines) if "===== Update started:" in line),
-            default=-1
-        )
-        complete_index = max(
-            (i for i, line in enumerate(log_lines) if "===== Update completed:" in line),
-            default=-1
-        )
+        # Determine the most recent terminal marker across the complete log.
+        # Older updater versions may have written a completion marker without
+        # the matching start marker, so a standalone completion is still valid.
+        start_indices = [
+            i for i, line in enumerate(log_lines)
+            if "===== Update started:" in line
+        ]
+        complete_indices = [
+            i for i, line in enumerate(log_lines)
+            if "===== Update completed:" in line
+        ]
+        failure_indices = [
+            i for i, line in enumerate(log_lines)
+            if (
+                "===== Update failed:" in line
+                or "ERROR:" in line
+                or "Traceback (most recent call last):" in line
+            )
+        ]
+        latest_start = max(start_indices, default=-1)
+        latest_complete = max(complete_indices, default=-1)
+        latest_failure = max(failure_indices, default=-1)
         active_result = subprocess.run(
             ["systemctl", "is-active", "radius-manager-pro-update.service"],
             capture_output=True, text=True, timeout=3, check=False
@@ -512,9 +523,13 @@ def update_system_status(request: Request):
         active = active_result.stdout.strip() == "active"
         if active:
             status = "running"
-        elif start_index >= 0 and complete_index > start_index:
+        elif latest_complete >= 0 and latest_complete > latest_failure and latest_complete > latest_start:
             status = "success"
-        elif start_index >= 0:
+        elif latest_start >= 0 and latest_start > max(latest_complete, latest_failure):
+            status = "failed"
+        elif latest_complete >= 0 and latest_complete > latest_failure:
+            status = "success"
+        elif latest_failure >= 0:
             status = "failed"
         else:
             status = "unknown"
