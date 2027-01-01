@@ -286,5 +286,42 @@ class InvoiceMoneyTests(unittest.TestCase):
         self.assertTrue(conn.committed)
 
 
+
+class SubscriberServiceChangeTests(unittest.TestCase):
+    def test_service_type_change_refuses_open_accounting_session(self):
+        class Cursor:
+            def __init__(self):
+                self.calls = []
+                self.rows = [("subscriber1", "pppoe"), (1,)]
+            def execute(self, query, params=None):
+                self.calls.append((query, params))
+            def fetchone(self):
+                return self.rows.pop(0)
+        class Connection:
+            def __init__(self):
+                self.cur = Cursor()
+                self.rolled_back = False
+                self.committed = False
+            def cursor(self):
+                return self.cur
+            def commit(self):
+                self.committed = True
+            def rollback(self):
+                self.rolled_back = True
+            def close(self):
+                pass
+        conn = Connection()
+        with patch.object(radius_store, "connection", return_value=conn):
+            with self.assertRaises(RuntimeError):
+                radius_store.update_subscriber(
+                    7, "Subscriber One", 2, datetime(2027, 2, 1),
+                    service_type="hotspot",
+                )
+        self.assertTrue(conn.rolled_back)
+        self.assertFalse(conn.committed)
+        self.assertEqual(len(conn.cur.calls), 2)
+        self.assertIn("acctstoptime IS NULL", conn.cur.calls[1][0])
+
+
 if __name__ == "__main__":
     unittest.main()
