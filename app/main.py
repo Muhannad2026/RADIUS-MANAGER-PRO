@@ -171,7 +171,7 @@ def require_admin(request: Request):
 
 @app.get("/plans", response_class=HTMLResponse)
 def plans_page(request: Request):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","sales","support","accountant"]):
         return RedirectResponse("/login", status_code=303)
     try:
         plans = radius_store.list_plans()
@@ -205,7 +205,7 @@ def create_plan(request: Request, name: str = Form(...), rate_limit: str = Form(
 
 @app.get("/subscribers", response_class=HTMLResponse)
 def subscribers_page(request: Request):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","sales","support","accountant"]):
         return RedirectResponse("/login", status_code=303)
     try:
         plans = radius_store.list_plans()
@@ -231,7 +231,7 @@ def subscribers_page(request: Request):
 
 @app.post("/subscribers")
 def create_subscriber(request: Request, username: str = Form(...), password: str = Form(...), full_name: str = Form(...), plan_id: int = Form(...), expires_at: str = Form(...), service_type: str = Form("pppoe")):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","sales"]):
         return RedirectResponse("/login", status_code=303)
     try:
         expiry = datetime.fromisoformat(expires_at)
@@ -246,7 +246,7 @@ def create_subscriber(request: Request, username: str = Form(...), password: str
 
 @app.get("/subscribers/{subscriber_id}/edit", response_class=HTMLResponse)
 def edit_subscriber_page(request: Request, subscriber_id: int):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","sales","support","accountant"]):
         return RedirectResponse("/login", status_code=303)
     try:
         subscriber = next((item for item in radius_store.list_subscribers() if item["id"] == subscriber_id), None)
@@ -274,7 +274,7 @@ def edit_subscriber_page(request: Request, subscriber_id: int):
 
 @app.post("/subscribers/{subscriber_id}/edit")
 def edit_subscriber(request: Request, subscriber_id: int, full_name: str = Form(...), password: str = Form(""), plan_id: int = Form(...), expires_at: str = Form(...), service_type: str = Form("pppoe")):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","sales"]):
         return RedirectResponse("/login", status_code=303)
     try:
         expiry = datetime.fromisoformat(expires_at)
@@ -288,7 +288,7 @@ def edit_subscriber(request: Request, subscriber_id: int, full_name: str = Form(
 
 @app.post("/subscribers/{subscriber_id}/toggle")
 def toggle_subscriber(request: Request, subscriber_id: int):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","support"]):
         return RedirectResponse("/login", status_code=303)
     try:
         current = next((item for item in radius_store.list_subscribers() if item["id"] == subscriber_id), None)
@@ -302,7 +302,7 @@ def toggle_subscriber(request: Request, subscriber_id: int):
 
 @app.post("/subscribers/{subscriber_id}/renew")
 def renew_subscriber(request: Request, subscriber_id: int):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","sales"]):
         return RedirectResponse("/login", status_code=303)
     try:
         radius_store.renew_subscriber(subscriber_id)
@@ -313,7 +313,7 @@ def renew_subscriber(request: Request, subscriber_id: int):
 
 @app.post("/subscribers/{subscriber_id}/delete")
 def remove_subscriber(request: Request, subscriber_id: int):
-    if not require_admin(request):
+    if not require_roles(request, ["admin"]):
         return RedirectResponse("/login", status_code=303)
     try:
         radius_store.delete_subscriber(subscriber_id)
@@ -325,7 +325,7 @@ def remove_subscriber(request: Request, subscriber_id: int):
 
 @app.get("/nas", response_class=HTMLResponse)
 def nas_page(request: Request):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","support"]):
         return RedirectResponse("/login", status_code=303)
     try:
         devices = radius_store.list_nas()
@@ -350,7 +350,7 @@ def nas_page(request: Request):
 
 @app.post("/nas")
 def create_nas(request: Request, nasname: str = Form(...), shortname: str = Form(...), secret: str = Form(...), description: str = Form(""), nas_type: str = Form("other")):
-    if not require_admin(request):
+    if not require_roles(request, ["admin"]):
         return RedirectResponse("/login", status_code=303)
     import ipaddress
     import re
@@ -377,7 +377,7 @@ def create_nas(request: Request, nasname: str = Form(...), shortname: str = Form
 
 @app.post("/nas/{nas_id}/delete")
 def remove_nas(request: Request, nas_id: int):
-    if not require_admin(request):
+    if not require_roles(request, ["admin"]):
         return RedirectResponse("/login", status_code=303)
     try:
         radius_store.delete_nas(nas_id)
@@ -393,7 +393,7 @@ def remove_nas(request: Request, nas_id: int):
 
 @app.get("/sessions", response_class=HTMLResponse)
 def sessions_page(request: Request):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","support"]):
         return RedirectResponse("/login", status_code=303)
     try:
         sessions = radius_store.list_sessions(200)
@@ -431,7 +431,7 @@ def sessions_page(request: Request):
 
 @app.post("/admin/update", response_class=HTMLResponse)
 def update_system(request: Request):
-    if not require_admin(request):
+    if not require_roles(request, ["admin"]):
         return RedirectResponse("/login", status_code=303)
     updater = BASE_DIR / "scripts" / "update.sh"
     if not updater.is_file():
@@ -476,7 +476,7 @@ refreshUpdateStatus();
 
 @app.get("/admin/update/status")
 def update_system_status(request: Request):
-    if not require_admin(request):
+    if not require_roles(request, ["admin"]):
         return JSONResponse({"status": "unauthorized"}, status_code=401)
     log_path = Path("/var/log/radius-manager-pro-update.log")
     try:
@@ -515,7 +515,7 @@ def update_system_status(request: Request):
 # Read-only data feed for the original RADIUS MANAGER PRO dashboard.
 @app.get("/api/dashboard-data")
 def dashboard_data(request: Request):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","sales","support","accountant"]):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
         plans = radius_store.list_plans()
@@ -618,7 +618,7 @@ def dashboard_data(request: Request):
 
 @app.post("/api/invoices")
 async def api_create_invoice(request: Request):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","sales","accountant"]):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
         payload = await request.json()
@@ -639,7 +639,7 @@ async def api_create_invoice(request: Request):
 
 @app.post("/api/invoices/{invoice_id}/payments")
 async def api_record_invoice_payment(request: Request, invoice_id: int):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","accountant"]):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
         try:
@@ -658,7 +658,7 @@ async def api_record_invoice_payment(request: Request, invoice_id: int):
 # JSON API consumed by the original PRO dashboard.
 @app.post("/api/plans")
 async def api_create_plan(request: Request):
-    if not require_admin(request):
+    if not require_roles(request, ["admin"]):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
         payload = await request.json()
@@ -680,7 +680,7 @@ async def api_create_plan(request: Request):
 
 @app.put("/api/plans/{plan_id}")
 async def api_update_plan(request: Request, plan_id: int):
-    if not require_admin(request):
+    if not require_roles(request, ["admin"]):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
         payload = await request.json()
@@ -704,7 +704,7 @@ async def api_update_plan(request: Request, plan_id: int):
 
 @app.delete("/api/plans/{plan_id}")
 def api_delete_plan(request: Request, plan_id: int):
-    if not require_admin(request):
+    if not require_roles(request, ["admin"]):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
         deleted = radius_store.delete_plan(plan_id)
@@ -718,7 +718,7 @@ def api_delete_plan(request: Request, plan_id: int):
 
 @app.post("/api/subscribers")
 async def api_create_subscriber(request: Request):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","sales"]):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
         payload = await request.json()
@@ -749,7 +749,7 @@ async def api_create_subscriber(request: Request):
 
 @app.put("/api/subscribers/{subscriber_id}")
 async def api_update_subscriber(request: Request, subscriber_id: int):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","sales"]):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
         payload = await request.json()
@@ -779,7 +779,7 @@ async def api_update_subscriber(request: Request, subscriber_id: int):
 
 @app.post("/api/subscribers/{subscriber_id}/renew")
 def api_renew_subscriber(request: Request, subscriber_id: int):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","sales"]):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
         subscriber = next(
@@ -808,7 +808,7 @@ def api_renew_subscriber(request: Request, subscriber_id: int):
 
 @app.post("/api/subscribers/{subscriber_id}/toggle")
 def api_toggle_subscriber(request: Request, subscriber_id: int):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","support"]):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
         current = next((s for s in radius_store.list_subscribers() if int(s["id"]) == subscriber_id), None)
@@ -824,7 +824,7 @@ def api_toggle_subscriber(request: Request, subscriber_id: int):
 
 @app.delete("/api/subscribers/{subscriber_id}")
 def api_delete_subscriber(request: Request, subscriber_id: int):
-    if not require_admin(request):
+    if not require_roles(request, ["admin"]):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
         radius_store.delete_subscriber(subscriber_id)
@@ -844,7 +844,7 @@ from app.routeros import RouterOSClient, RouterOSError
 
 @app.get("/settings/router-setup", response_class=HTMLResponse)
 def router_setup_settings_page(request: Request):
-    if not require_admin(request):
+    if not require_roles(request, ["admin"]):
         return RedirectResponse("/login", status_code=303)
     try:
         mode = radius_store.get_router_setup_mode()
@@ -869,7 +869,7 @@ def router_setup_settings_page(request: Request):
 
 @app.post("/settings/router-setup")
 def save_router_setup_settings(request: Request, router_setup_mode: str = Form(...)):
-    if not require_admin(request):
+    if not require_roles(request, ["admin"]):
         return RedirectResponse("/login", status_code=303)
     if router_setup_mode not in ("automatic", "manual"):
         return page("<section class='panel'>اختيار غير صالح. <a href='/settings/router-setup'>عودة</a></section>", "إعداد الراوتر")
@@ -882,7 +882,7 @@ def save_router_setup_settings(request: Request, router_setup_mode: str = Form(.
 
 @app.get("/routers", response_class=HTMLResponse)
 def routers_page(request: Request):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","support"]):
         return RedirectResponse("/login", status_code=303)
     try:
         routers = radius_store.list_managed_routers()
@@ -914,7 +914,7 @@ def routers_page(request: Request):
 @app.post("/routers/{nas_id}/configure")
 def configure_router(request: Request, nas_id: int, rest_url: str = Form(...),
                      api_username: str = Form(...), api_password: str = Form(...)):
-    if not require_admin(request):
+    if not require_roles(request, ["admin"]):
         return RedirectResponse("/login", status_code=303)
     if not api_username.strip() or len(api_username) > 64 or not api_password:
         return page("<section class='panel'>بيانات API غير صحيحة. <a href='/routers'>عودة</a></section>", "إدارة أجهزة MikroTik")
@@ -928,7 +928,7 @@ def configure_router(request: Request, nas_id: int, rest_url: str = Form(...),
 
 @app.post("/routers/{nas_id}/test", response_class=HTMLResponse)
 def test_router(request: Request, nas_id: int):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","support"]):
         return RedirectResponse("/login", status_code=303)
     try:
         credentials = radius_store.get_routeros_credentials(nas_id)
@@ -945,7 +945,7 @@ def test_router(request: Request, nas_id: int):
 
 @app.get("/sessions/live", response_class=HTMLResponse)
 def live_sessions_page(request: Request):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","support"]):
         return RedirectResponse("/login", status_code=303)
     cards = []
     try:
@@ -970,7 +970,7 @@ def live_sessions_page(request: Request):
 
 @app.get("/api/routers/live")
 def api_live_router_status(request: Request):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","support"]):
         raise HTTPException(status_code=401, detail="authentication required")
     results = []
     for router in radius_store.list_managed_routers():
@@ -1010,7 +1010,7 @@ def api_live_router_status(request: Request):
 
 @app.post("/sessions/live/disconnect")
 def disconnect_live_session(request: Request, nas_id: int, service: str = Form(...), item_id: str = Form(...)):
-    if not require_admin(request):
+    if not require_roles(request, ["admin","support"]):
         return RedirectResponse("/login", status_code=303)
     try:
         credentials = radius_store.get_routeros_credentials(nas_id)
