@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 APP_DIR="/opt/radius-manager-pro"
 LOG_FILE="/var/log/radius-manager-pro-update.log"
-BRANCH="${RMP_UPDATE_BRANCH:-main}"
+BRANCH="${RMP_UPDATE_BRANCH:-feature/pppoe-hotspot-real-integration}"
 
 exec >>"$LOG_FILE" 2>&1
 echo "===== Update started: $(date -Is) ====="
