@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 APP_DIR="/opt/radius-manager-pro"
 LOG_FILE="/var/log/radius-manager-pro-update.log"
-BRANCH="${RMP_UPDATE_BRANCH:-main}"
+BRANCH="${RMP_UPDATE_BRANCH:-feature/pppoe-hotspot-real-integration}"
 
 exec >>"$LOG_FILE" 2>&1
 echo "===== Update started: $(date -Is) ====="
@@ -24,7 +24,9 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
 fi
 
 git fetch --prune origin "$BRANCH"
-git pull --ff-only origin "$BRANCH"
+# Switch the server checkout to the configured deployment branch before updating.
+# This avoids pulling the feature branch into an unrelated local branch.
+git checkout -B "$BRANCH" "origin/$BRANCH"
 
 # Keep the application TCP connection (127.0.0.1) and FreeRADIUS localhost
 # connection authorized with the same password from the protected env file.
