@@ -443,6 +443,25 @@ def list_over_limit_subscribers():
     return [item for item in list_subscriber_usage() if item["over_limit"]]
 
 
+def reset_subscriber_usage(subscriber_id):
+    """Start a new accounting period after the previous RouterOS session is cleared."""
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute(
+            "UPDATE rmp_subscribers SET usage_reset_at=NOW() WHERE id=%s",
+            (subscriber_id,),
+        )
+        if cur.rowcount == 0:
+            raise ValueError("subscriber not found")
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
 def list_sessions(limit=200):
     """Return the latest accounting sessions recorded by FreeRADIUS."""
     limit = max(1, min(int(limit), 500))
@@ -571,7 +590,7 @@ def renew_subscriber(subscriber_id):
             base = now
         new_expiry = base + __import__("datetime").timedelta(days=int(row["validity_days"]))
         cur.execute(
-            "UPDATE rmp_subscribers SET expires_at=%s,enabled=1,usage_reset_at=NOW() WHERE id=%s",
+            "UPDATE rmp_subscribers SET expires_at=%s,enabled=1 WHERE id=%s",
             (new_expiry, subscriber_id),
         )
         cur.execute(
@@ -611,7 +630,7 @@ def renew_subscriber_with_invoice(subscriber_id):
             base = now
         new_expiry = base + __import__("datetime").timedelta(days=int(row["validity_days"]))
         cur.execute(
-            "UPDATE rmp_subscribers SET expires_at=%s,enabled=1,usage_reset_at=NOW() WHERE id=%s",
+            "UPDATE rmp_subscribers SET expires_at=%s,enabled=1 WHERE id=%s",
             (new_expiry, subscriber_id),
         )
         cur.execute(
