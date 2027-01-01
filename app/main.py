@@ -324,10 +324,14 @@ def renew_subscriber(request: Request, subscriber_id: int):
     if not require_roles(request, ["admin","sales"]):
         return RedirectResponse("/login", status_code=303)
     try:
+        # Do not reopen authentication or reset accounting while an old session
+        # may still be active on an unreachable router.
+        disconnect_subscriber_session(subscriber_id)
         radius_store.renew_subscriber_with_invoice(subscriber_id)
+        radius_store.reset_subscriber_usage(subscriber_id)
     except Exception:
-        logger.exception("Subscriber renewal failed")
-        return page('<section class="panel"><h1>تعذر تجديد الاشتراك</h1><p>تحقق من وجود المشترك والباقة وتسجيل Expiration في radcheck.</p><a href="/subscribers">عودة</a></section>', "إدارة المشتركين")
+        logger.exception("Subscriber renewal or session reset failed")
+        return page('<section class="panel"><h1>تعذر إكمال تجديد الاشتراك</h1><p>لم يتم تأكيد فصل الجلسة القديمة أو إعادة ضبط الاستهلاك. تحقق من اتصال الراوتر ثم أعد المحاولة.</p><a href="/subscribers">عودة</a></section>', "إدارة المشتركين")
     return RedirectResponse("/subscribers", status_code=303)
 
 
@@ -1290,22 +1294,33 @@ def disconnect_subscriber_session(subscriber_id):
         raise ValueError("subscriber not found")
     username = str(subscriber["username"])
     service = subscriber.get("service_type") or "pppoe"
-    for router in radius_store.list_managed_routers():
-        if subscriber.get("router_id") and int(router["id"]) != int(subscriber["router_id"]):
-            continue
+    routers = radius_store.list_managed_routers()
+    matching_routers = [
+        router for router in routers
+        if not subscriber.get("router_id") or int(router["id"]) == int(subscriber["router_id"])
+    ]
+    if subscriber.get("router_id") and not matching_routers:
+        raise RouterOSError("الراوتر المحدد للمشترك غير مسجل")
+    checked_router = False
+    for router in matching_routers:
         credentials = radius_store.get_routeros_credentials(router["id"])
         if not credentials:
+            if subscriber.get("router_id"):
+                raise RouterOSError("بيانات ربط الراوتر غير مكتملة")
             continue
         client = RouterOSClient(
             credentials["rest_url"], credentials["api_username"], credentials["api_password"]
         )
         active = client.ppp_active() if service == "pppoe" else client.hotspot_active()
+        checked_router = True
         for session in active:
             session_username = str(session.get("name") or session.get("user") or "")
             item_id = str(session.get(".id") or "")
             if session_username == username and item_id:
                 client.disconnect(service, item_id)
                 return True
+    if not checked_router:
+        raise RouterOSError("لا يوجد راوتر مهيأ للاتصال الإداري؛ تعذر التأكد من حالة الجلسة")
     return False
 
 
