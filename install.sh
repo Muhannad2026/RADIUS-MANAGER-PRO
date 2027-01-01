@@ -5,10 +5,21 @@ APP_DIR="/opt/radius-manager-pro"
 DATA_DIR="/var/lib/radius-manager-pro"
 ENV_FILE="/etc/radius-manager-pro.env"
 REPO="https://github.com/Muhannad2026/RADIUS-MANAGER-PRO.git"
+BRANCH="${RMP_UPDATE_BRANCH:-feature/pppoe-hotspot-real-integration}"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y git curl openssl python3 python3-venv python3-pip freeradius freeradius-mysql mariadb-server
-if [[ -d "$APP_DIR/.git" ]]; then git -C "$APP_DIR" pull --ff-only; else git clone "$REPO" "$APP_DIR"; fi
+if [[ -d "$APP_DIR/.git" ]]; then
+  git -C "$APP_DIR" fetch --prune origin "$BRANCH"
+  if git -C "$APP_DIR" show-ref --verify --quiet "refs/heads/$BRANCH"; then
+    git -C "$APP_DIR" checkout "$BRANCH"
+  else
+    git -C "$APP_DIR" checkout -b "$BRANCH" "origin/$BRANCH"
+  fi
+  git -C "$APP_DIR" pull --ff-only origin "$BRANCH"
+else
+  git clone --branch "$BRANCH" "$REPO" "$APP_DIR"
+fi
 install -d -m 0750 "$DATA_DIR"
 if [[ ! -f "$ENV_FILE" ]]; then
 cat > "$ENV_FILE" <<EOF
