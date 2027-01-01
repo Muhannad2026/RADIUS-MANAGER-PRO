@@ -543,7 +543,7 @@
         '<button id="rmpGithubUpdateButton" type="button" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">تحديث النظام من GitHub</button>' +
       '</div>' +
       '<p id="rmpGithubUpdateState" class="text-sm mt-4 text-slate-500">حالة التحديث: لم يتم طلب تحديث جديد.</p>' +
-      '<pre id="rmpGithubUpdateLog" class="hidden mt-3 p-3 rounded-xl bg-slate-950 text-slate-200 text-xs overflow-auto max-h-72 whitespace-pre-wrap" dir="ltr"></pre>';
+      '<div id="rmpGithubProgressWrap" class="hidden mt-4"><div class="flex items-center justify-between gap-3 text-xs mb-2"><span id="rmpGithubUpdateStage">بانتظار بدء التحديث</span><strong id="rmpGithubUpdatePercent">0%</strong></div><div class="h-3 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden"><div id="rmpGithubUpdateBar" class="h-full rounded-full bg-indigo-600 transition-all duration-500" style="width:0%"></div></div></div>';
     if (settingsForm && settingsForm.parentNode) {
       settingsForm.insertAdjacentElement("afterend", panel);
     } else {
@@ -555,9 +555,17 @@
 
   function setDashboardUpdateView(data) {
     const state = document.getElementById("rmpGithubUpdateState");
-    const log = document.getElementById("rmpGithubUpdateLog");
     const button = document.getElementById("rmpGithubUpdateButton");
-    if (!state || !log || !button) return;
+    const wrap = document.getElementById("rmpGithubProgressWrap");
+    const bar = document.getElementById("rmpGithubUpdateBar");
+    const percent = document.getElementById("rmpGithubUpdatePercent");
+    const stage = document.getElementById("rmpGithubUpdateStage");
+    if (!state || !button) return;
+    const progress = Math.max(0, Math.min(100, Number(data.percent || 0)));
+    if (wrap) wrap.classList.toggle("hidden", data.status === "unknown" && progress === 0);
+    if (bar) bar.style.width = progress + "%";
+    if (percent) percent.textContent = progress + "%";
+    if (stage) stage.textContent = data.stage || "جاري التحديث";
     const labels = {
       running: "التحديث قيد التنفيذ… لا تغلق هذه الصفحة.",
       success: "اكتمل التحديث بنجاح. تم تطبيق الملفات وإعادة تشغيل الخدمات.",
@@ -566,8 +574,6 @@
     };
     state.textContent = labels[data.status] || ("حالة التحديث: " + String(data.status || "unknown"));
     state.className = "text-sm mt-4 " + (data.status === "failed" ? "text-rose-500" : data.status === "success" ? "text-emerald-500" : "text-slate-500");
-    log.textContent = data.log || "لا يوجد سجل متاح بعد.";
-    log.classList.toggle("hidden", !data.log);
     button.disabled = data.status === "running";
     button.textContent = data.status === "running" ? "التحديث جارٍ…" : "تحديث النظام من GitHub";
     button.classList.toggle("opacity-60", button.disabled);
@@ -593,7 +599,6 @@
   async function startDashboardUpdate() {
     const button = document.getElementById("rmpGithubUpdateButton");
     const state = document.getElementById("rmpGithubUpdateState");
-    const log = document.getElementById("rmpGithubUpdateLog");
     if (!button || button.disabled) return;
     if (!confirm("سيتم جلب آخر تحديث من فرع المشروع وتطبيقه على خادم Ubuntu، وقد يعاد تشغيل خدمات RADIUS Manager وFreeRADIUS. هل تريد المتابعة؟")) return;
     if (updatePollTimer) clearTimeout(updatePollTimer);
@@ -601,7 +606,6 @@
     button.disabled = true;
     button.textContent = "جارٍ بدء التحديث…";
     if (state) state.textContent = "تم إرسال طلب التحديث إلى خادم Ubuntu…";
-    if (log) { log.textContent = ""; log.classList.add("hidden"); }
     try {
       const response = await fetch("/admin/update", { method: "POST", credentials: "same-origin" });
       if (!response.ok) {
