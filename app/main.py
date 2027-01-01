@@ -498,15 +498,21 @@ refreshUpdateStatus();
 def available_system_update(request: Request):
     if not require_roles(request, ["admin"]):
         return JSONResponse({"available": False}, status_code=401)
-    # Keep release notes in the application so the dashboard can announce
-    # the exact version and its user-facing changes before installation.
+    release_version = "2.6.0"
+    installed_version_file = Path(__file__).resolve().parent.parent / ".installed-version"
+    try:
+        installed_version = installed_version_file.read_text(encoding="utf-8").strip()
+    except OSError:
+        installed_version = ""
+    if installed_version == release_version:
+        return {"available": False, "version": release_version}
     return {
         "available": True,
-        "version": "2.6.0",
+        "version": release_version,
         "title": "تحسينات التحديث وإدارة النظام",
         "features": [
-            "إشعار بوجود تحديث جديد في الواجهة الرئيسية وقسم التحديث.",
-            "عرض تفاصيل المميزات والإصلاحات والتحسينات قبل بدء التحديث."
+            "عرض إشعار التحديث الجديد في الصفحة الرئيسية فقط.",
+            "عرض تفاصيل المميزات والإصلاحات قبل بدء التحديث."
         ],
         "fixes": [
             "تحسين عرض حالة التحديث ومنع إظهار سجل التنفيذ داخل لوحة التحكم."
