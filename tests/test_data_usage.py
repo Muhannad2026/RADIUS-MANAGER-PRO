@@ -258,6 +258,37 @@ class InvoiceMoneyTests(unittest.TestCase):
         params = conn.cur.calls[0][1]
         self.assertEqual(params[1:3], (Decimal("100.10"), Decimal("20.05")))
 
+    def test_payment_rejects_overpayment_and_missing_invoice(self):
+        class Cursor:
+            def __init__(self, row):
+                self.row = row
+                self.calls = []
+            def execute(self, query, params=None):
+                self.calls.append((query, params))
+            def fetchone(self):
+                return self.row
+        class Connection:
+            def __init__(self, row):
+                self.cur = Cursor(row)
+                self.committed = False
+                self.rolled_back = False
+            def cursor(self):
+                return self.cur
+            def commit(self):
+                self.committed = True
+            def rollback(self):
+                self.rolled_back = True
+            def close(self):
+                pass
+        for row, amount in (((Decimal("100.00"), Decimal("20.00")), "80.01"), (None, "10.00")):
+            conn = Connection(row)
+            with patch.object(radius_store, "connection", return_value=conn):
+                with self.assertRaises(ValueError):
+                    radius_store.record_invoice_payment(9, amount)
+            self.assertFalse(conn.committed)
+            self.assertTrue(conn.rolled_back)
+            self.assertEqual(len(conn.cur.calls), 1)
+
     def test_payment_uses_decimal_arithmetic(self):
         class Cursor:
             def __init__(self):
