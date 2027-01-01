@@ -41,7 +41,7 @@ def _data_limit_bytes(value):
     text = str(value or "").strip().lower()
     if text in ("", "غير محدود", "unlimited", "none", "0"):
         return None
-    match = re.fullmatch(r"(\\d+(?:\\.\\d+)?)\\s*(b|kb|kib|mb|mib|gb|gib|tb|tib)?", text)
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(b|kb|kib|mb|mib|gb|gib|tb|tib)?", text)
     if not match:
         raise ValueError("حد البيانات يجب أن يكون مثل 50GB أو غير محدود")
     amount = float(match.group(1))
