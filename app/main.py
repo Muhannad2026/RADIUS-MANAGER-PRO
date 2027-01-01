@@ -1,4 +1,5 @@
 import hmac
+import logging
 import os
 import secrets
 import sqlite3
@@ -14,6 +15,7 @@ DB_PATH = Path(os.getenv("RMP_DB_PATH", "/var/lib/radius-manager-pro/app.db"))
 ADMIN_USER = os.getenv("RMP_ADMIN_USER", "admin")
 ADMIN_PASSWORD = os.getenv("RMP_ADMIN_PASSWORD", "")
 SESSION_SECRET = os.getenv("RMP_SESSION_SECRET", "")
+logger = logging.getLogger("radius_manager_pro")
 
 app = FastAPI(title="RADIUS MANAGER PRO")
 app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET or secrets.token_urlsafe(48), https_only=os.getenv("RMP_COOKIE_SECURE", "true").lower() == "true", same_site="lax")
@@ -201,7 +203,8 @@ def subscribers_page(request: Request):
 <table><tr><th>#</th><th>المستخدم</th><th>الاسم</th><th>الباقة</th><th>الانتهاء</th><th>الحالة</th><th>إجراءات</th></tr>{rows}</table></section>"""
         return page(body, "إدارة المشتركين")
     except Exception:
-        return page('<section class="panel"><h1>تعذر الاتصال بقاعدة RADIUS</h1><p>تحقق من إعدادات قاعدة البيانات.</p><a href="/">عودة</a></section>')
+        logger.exception("Failed to load RADIUS subscribers page")
+        return page('<section class="panel"><h1>تعذر الاتصال بقاعدة RADIUS</h1><p>تم تسجيل تفاصيل الخطأ في سجل الخدمة لمراجعته.</p><a href="/">عودة</a></section>')
 
 
 @app.post("/subscribers")
