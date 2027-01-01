@@ -152,7 +152,7 @@ def dashboard(request: Request):
 <article class="card"><span>قاعدة بيانات MariaDB</span><strong>{mariadb}</strong></article>
 <article class="card"><span>حالة لوحة التحكم</span><strong class="ok">تعمل</strong></article></section>
 <section class="panel"><h2>إدارة النظام</h2><p><a href="/subscribers">إدارة المشتركين</a>　|　<a href="/plans">إدارة الباقات</a>　|　<a href="/nas">أجهزة MikroTik (NAS)</a></p><p>دعم HotSpot وPPPoE عبر FreeRADIUS.</p></section>
-<section class="panel"><h2>تحديث النظام</h2><form method="post" action="/admin/update"><button type="submit">تحديث النظام من GitHub</button></form></section>""", "لوحة التحكم")
+<section class="panel"><h2>تحديث النظام</h2><form method="post" action="/admin/update"><button type="submit">تحديث النظام</button></form></section>""", "لوحة التحكم")
 
 @app.get("/static/style.css")
 def stylesheet():
@@ -566,10 +566,6 @@ def update_system_status(request: Request):
         latest_start = max(start_indices, default=-1)
         latest_complete = max(complete_indices, default=-1)
         latest_failure = max(failure_indices, default=-1)
-        active_result = subprocess.run(
-            ["systemctl", "is-active", "radius-manager-pro-update.service"],
-            capture_output=True, text=True, timeout=3, check=False
-        )
         active_state_result = subprocess.run(
             ["systemctl", "show", "--property=ActiveState", "--value",
              "radius-manager-pro-update.service"],
