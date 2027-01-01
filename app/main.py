@@ -536,6 +536,7 @@ def dashboard_data(request: Request):
         sessions = radius_store.list_sessions(500)
         invoices = radius_store.list_invoices(500)
         admin_users = radius_store.list_admin_users()
+        dashboard_settings = radius_store.get_dashboard_settings()
 
         def iso(value):
             if value is None:
@@ -632,16 +633,52 @@ def dashboard_data(request: Request):
             "services": {"freeradius": service_state("freeradius"), "mariadb": service_state("mariadb")},
             "plans": plan_rows, "subscribers": subscriber_rows,
             "routers": router_rows, "accounting_sessions": session_rows,
-            "invoices": invoice_rows, "users": user_rows,
+            "invoices": invoice_rows, "users": user_rows, "settings": dashboard_settings,
             "capabilities": {
                 "plans": "live", "subscribers": "live", "routers": "nas_registry",
                 "accounting_sessions": "live", "router_live_status": "requires_routeros_api",
-                "invoices": "live", "users": "live"
+                "invoices": "live", "users": "live", "settings": "live"
             }
         }
     except Exception:
         logger.exception("Dashboard data API failed")
         raise HTTPException(status_code=503, detail="RADIUS database unavailable")
+
+
+@app.get("/api/settings")
+def api_get_settings(request: Request):
+    if not require_staff(request):
+        raise HTTPException(status_code=401, detail="authentication required")
+    try:
+        settings = radius_store.get_dashboard_settings()
+        settings.update({
+            "authPort": int(os.getenv("RMP_RADIUS_AUTH_PORT", "1812")),
+            "acctPort": int(os.getenv("RMP_RADIUS_ACCT_PORT", "1813")),
+            "coaPort": int(os.getenv("RMP_RADIUS_COA_PORT", "3799")),
+        })
+        return settings
+    except Exception:
+        logger.exception("Dashboard settings read failed")
+        raise HTTPException(status_code=503, detail="تعذر قراءة الإعدادات")
+
+
+@app.put("/api/settings")
+async def api_save_settings(request: Request):
+    if not require_roles(request, {"admin"}):
+        raise HTTPException(status_code=403, detail="administrator permission required")
+    try:
+        payload = await request.json()
+        radius_store.set_dashboard_settings(
+            currency=payload.get("currency", "IQD"),
+            language=payload.get("language", "ar"),
+            api_timeout=payload.get("apiTimeout", 5),
+        )
+        return {"ok": True, "settings": radius_store.get_dashboard_settings()}
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception:
+        logger.exception("Dashboard settings save failed")
+        raise HTTPException(status_code=503, detail="تعذر حفظ الإعدادات")
 
 
 @app.get("/api/users")
