@@ -134,7 +134,7 @@ def list_subscribers():
     try:
         cur = c.cursor(dictionary=True)
         cur.execute(
-            """SELECT s.id,s.username,s.full_name,s.plan_id,s.expires_at,s.enabled,
+            """SELECT s.id,s.username,s.full_name,s.plan_id,s.expires_at,s.enabled,s.created_at,
                       s.service_type,s.phone,s.router_id,s.framed_ip,s.mac_address,
                       p.name AS plan_name,p.price AS plan_price,p.rate_limit
                FROM rmp_subscribers s
