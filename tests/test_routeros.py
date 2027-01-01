@@ -2,7 +2,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-from app.routeros import RouterOSClient
+from app.routeros import RouterOSClient, RouterOSError
 
 
 class RouterOSClientTests(unittest.TestCase):
@@ -21,10 +21,10 @@ class RouterOSClientTests(unittest.TestCase):
     def test_active_session_endpoints_reject_malformed_responses(self):
         client = RouterOSClient("https://192.0.2.1", "api", "secret")
         with patch.object(client, "request", return_value={"error": "bad response"}):
-            with self.assertRaisesRegex(Exception, "PPPoE"):
+            with self.assertRaisesRegex(RouterOSError, "PPPoE"):
                 client.ppp_active()
         with patch.object(client, "request", return_value=None):
-            with self.assertRaisesRegex(Exception, "HotSpot"):
+            with self.assertRaisesRegex(RouterOSError, "HotSpot"):
                 client.hotspot_active()
 
     def test_active_session_endpoints_return_valid_lists(self):
