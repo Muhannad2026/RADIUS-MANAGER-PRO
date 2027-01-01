@@ -7,47 +7,50 @@ Arabic-first MikroTik and FreeRADIUS management platform.
 - Ubuntu Server 24.04 LTS
 - FreeRADIUS 3
 - MariaDB
-- MikroTik RouterOS (HotSpot and PPPoE)
+- MikroTik RouterOS (PPPoE and HotSpot integration)
 
-## Current features
+## Current implementation
 
-- Arabic RTL administration dashboard
-- Subscriber and plan management
-- MikroTik NAS client registration, listing, and removal through the FreeRADIUS SQL `nas` table
-- Read-only RADIUS accounting sessions and traffic usage view (latest 200 `radacct` records)
-- Subscriber enable/disable controls and plan-duration renewal from the subscribers page
-- FreeRADIUS SQL integration
-- Authenticated in-dashboard updater that fetches the latest `main` branch from GitHub
-- Dependency installation, FreeRADIUS configuration validation, and service restart during updates
+- Original Arabic RTL PRO dashboard is served from the compressed asset in `app/static/dashboard.html.bz2`.
+- Dashboard integration script loads management data from the application API.
+- Subscriber records support PPPoE and HotSpot service types.
+- Speed plans, subscriber management, invoices, payment records, staff roles, and dashboard settings are backed by MariaDB.
+- FreeRADIUS SQL tables are used for authentication, authorization, accounting, and NAS registration.
+- RouterOS management uses the HTTPS REST API and requires valid TLS trust and a dedicated RouterOS account.
+- Live router status and session disconnection require a configured RouterOS REST connection.
+- The in-dashboard updater runs `scripts/update.sh` with root privileges and writes output to `/var/log/radius-manager-pro-update.log`.
+
+## Deployment branch
+
+The installer and updater default to:
+
+`feature/pppoe-hotspot-real-integration`
+
+This can be overridden with `RMP_UPDATE_BRANCH`. The updater fetches the selected branch, installs Python requirements, applies migrations 002–005, validates FreeRADIUS configuration with `freeradius -XC`, and restarts FreeRADIUS and the web application.
+
+## Install
+
+Run the installer on a clean supported Ubuntu host:
+
+```bash
+sudo bash install.sh
+```
+
+The installer creates the protected environment file at `/etc/radius-manager-pro.env`. Keep this file private and back it up securely.
 
 ## Update from the dashboard
 
-Sign in as the administrator and use **تحديث النظام من GitHub** on the dashboard. The updater:
+Sign in with an administrator account and use **تحديث النظام من GitHub**. Review the update log at:
 
-1. Fetches the latest `main` branch.
-2. Uses fast-forward-only Git updates and refuses to overwrite tracked local modifications.
-3. Installs Python requirements from `requirements.txt`.
-4. Validates FreeRADIUS configuration with `freeradius -XC`.
-5. Restarts FreeRADIUS and the web application.
+`/var/log/radius-manager-pro-update.log`
 
-Update output is written to `/var/log/radius-manager-pro-update.log`.
+Do not run an update while manually editing tracked application files on the server. The updater intentionally refuses to overwrite local tracked changes.
 
-The web service currently runs with root privileges in the provided installer because the application invokes system service management. Restrict dashboard access to trusted administrators and protect it behind HTTPS. A future hardening pass should move privileged update execution to a narrowly scoped service account/helper.
+## Security and production readiness
 
-## Security
-
-- Use a unique RADIUS shared secret for every NAS where practical.
-- Restrict UDP 1812/1813 to known MikroTik public IP addresses in the AWS Security Group.
-- Never commit database passwords, API tokens, private keys, or RADIUS secrets.
-- Keep the dashboard behind HTTPS and do not expose the application port directly to the public internet.
-
-
-## PPPoE + HotSpot and RouterOS management (in progress)
-
-- Subscriber records now include a service type (`pppoe` or `hotspot`).
-- RouterOS REST client requires HTTPS and verifies TLS certificates.
-- RouterOS API passwords are encrypted at rest using a key derived from `RMP_SESSION_SECRET`.
-- The management UI can test router connectivity, read live PPP active and HotSpot active sessions, and disconnect a selected live session.
-- Apply `database/migrations/002_service_types_and_router_credentials.sql` before starting the upgraded application (the installer and updater apply it automatically).
-
-**Important:** This integration is an initial development stage, not a production-ready ISP platform. It does not yet generate RouterOS PPPoE/HotSpot server configuration, captive portal pages, payment invoices, role-based staff access, or automated expiry disconnection. Test on a lab router before production. Use a dedicated RouterOS API account and restrict HTTPS access to the management server.
+- Keep the dashboard behind HTTPS and do not expose port 8080 directly to the public internet.
+- Restrict RADIUS UDP ports 1812/1813 and CoA UDP 3799 to trusted network addresses.
+- Use unique RADIUS shared secrets and a dedicated RouterOS REST account with minimum required permissions.
+- RouterOS REST requires HTTPS with a trusted certificate; do not disable certificate verification in production.
+- Back up MariaDB and `/var/lib/radius-manager-pro` before updates.
+- The GitHub Actions checks cover syntax, compilation, and unit tests. They do not prove a successful deployment on Ubuntu or live interoperability with MariaDB, FreeRADIUS, and RouterOS. Validate those integrations in a lab before production use.
