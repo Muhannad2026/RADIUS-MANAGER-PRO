@@ -106,6 +106,10 @@ class RouterOSClient:
             raise ValueError("Invalid RouterOS item id")
         return self.request("DELETE", f"{path}/{quote(item_id, safe='*')}")
 
+    def reboot(self):
+        """Request a RouterOS reboot through its authenticated REST API."""
+        return self.request("POST", "system/reboot")
+
     def snapshot(self):
         resource = self.system_resource()
         ppp = self.ppp_active()
