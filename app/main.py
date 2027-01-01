@@ -473,13 +473,16 @@ def sessions_page(request: Request):
         return page('<section class="panel"><h1>تعذر تحميل سجلات الجلسات</h1><p>تحقق من وجود جدول radacct وتفعيل Accounting على أجهزة MikroTik.</p><a href="/">العودة إلى الرئيسية</a></section>', "الجلسات والاستهلاك")
 
 
-@app.post("/admin/update", response_class=HTMLResponse)
+@app.post("/admin/update")
 def update_system(request: Request):
     if not require_roles(request, ["admin"]):
-        return RedirectResponse("/login", status_code=303)
+        return JSONResponse({"status": "unauthorized"}, status_code=401)
     updater = BASE_DIR / "scripts" / "update.sh"
     if not updater.is_file():
-        return page('<section class="panel"><h1>ملف التحديث غير موجود</h1><p>يجب نشر ملف التحديث على السيرفر أولاً.</p><a href="/">عودة</a></section>', "تحديث النظام")
+        return JSONResponse(
+            {"status": "failed", "message": "ملف التحديث غير موجود على الخادم."},
+            status_code=503,
+        )
     try:
         result = subprocess.run(
             ["systemd-run", "--quiet", "--unit=radius-manager-pro-update",
@@ -487,35 +490,21 @@ def update_system(request: Request):
             capture_output=True, text=True, timeout=10, check=False
         )
         if result.returncode != 0:
-            detail = escape((result.stderr or result.stdout or "تعذر تشغيل مهمة التحديث")[-1200:])
-            return page(f'<section class="panel"><h1>تعذر بدء التحديث</h1><p>{detail}</p><a href="/">عودة</a></section>', "تحديث النظام")
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        detail = escape(str(exc))
-        return page(f'<section class="panel"><h1>تعذر بدء التحديث</h1><p>{detail}</p><a href="/">عودة</a></section>', "تحديث النظام")
-    return page("""<section class="panel"><h1>تحديث النظام من GitHub</h1>
-<p id="updateState">بدأ التحديث. يتم جلب الملفات وتثبيت المتطلبات وإعادة تشغيل الخدمات.</p>
-<pre id="updateLog" style="white-space:pre-wrap;max-height:420px;overflow:auto;background:#111;color:#ddd;padding:12px;border-radius:8px">جاري تحميل سجل التحديث...</pre>
-<p><a href="/">العودة إلى اللوحة</a></p></section>
-<script>
-async function refreshUpdateStatus(){
-  try {
-    const response = await fetch('/admin/update/status', {credentials:'same-origin'});
-    if (!response.ok) throw new Error('تعذر قراءة حالة التحديث');
-    const data = await response.json();
-    document.getElementById('updateState').textContent =
-      data.status === 'running' ? 'التحديث قيد التنفيذ...' :
-      data.status === 'success' ? 'اكتمل التحديث بنجاح.' :
-      data.status === 'failed' ? 'تعذر إكمال التحديث. راجع سجل الأخطاء أدناه.' :
-      'حالة التحديث: ' + data.status;
-    document.getElementById('updateLog').textContent = data.log || 'لا يوجد سجل متاح بعد.';
-    if (data.status === 'running' || data.status === 'unknown') setTimeout(refreshUpdateStatus, 2500);
-  } catch (error) {
-    document.getElementById('updateState').textContent = error.message;
-    setTimeout(refreshUpdateStatus, 4000);
-  }
-}
-refreshUpdateStatus();
-</script>""", "جاري تحديث النظام")
+            logger.error(
+                "Could not start update service: %s",
+                (result.stderr or result.stdout or "unknown error")[-1200:],
+            )
+            return JSONResponse(
+                {"status": "failed", "message": "تعذر بدء مهمة التحديث على الخادم."},
+                status_code=503,
+            )
+    except (OSError, subprocess.TimeoutExpired):
+        logger.exception("Could not start update service")
+        return JSONResponse(
+            {"status": "failed", "message": "تعذر تشغيل مهمة التحديث."},
+            status_code=503,
+        )
+    return JSONResponse({"status": "running"}, status_code=202)
 
 
 @app.get("/admin/update/available")
@@ -616,7 +605,7 @@ def update_system_status(request: Request):
         return {"status": status, "percent": progress["percent"], "stage": progress["stage"]}
     except (OSError, subprocess.SubprocessError):
         logger.exception("Could not read update status")
-        return JSONResponse({"status": "unknown", "log": "تعذر قراءة حالة التحديث."}, status_code=200)
+        return JSONResponse({"status": "unknown", "percent": 0, "stage": "تعذر قراءة حالة التحديث."}, status_code=200)
 
 
 # Read-only data feed for the original RADIUS MANAGER PRO dashboard.
