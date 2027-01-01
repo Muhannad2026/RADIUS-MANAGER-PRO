@@ -533,9 +533,10 @@ def dashboard_data(request: Request):
         plans = radius_store.list_plans()
         subscribers = radius_store.list_subscribers()
         routers = radius_store.list_managed_routers()
-        sessions = radius_store.list_sessions(500)
-        invoices = radius_store.list_invoices(500)
-        admin_users = radius_store.list_admin_users()
+        current_role = request.session.get("role")
+        sessions = radius_store.list_sessions(500) if current_role in ("admin", "support") else []
+        invoices = radius_store.list_invoices(500) if current_role in ("admin", "sales", "accountant") else []
+        admin_users = radius_store.list_admin_users() if current_role == "admin" else []
         dashboard_settings = radius_store.get_dashboard_settings()
 
         def iso(value):
@@ -601,11 +602,11 @@ def dashboard_data(request: Request):
             "input_octets": int(s.get("acctinputoctets") or 0),
             "output_octets": int(s.get("acctoutputoctets") or 0)
         } for s in sessions]
-        user_rows = [{
+        user_rows = ([{
             "id": 0, "name": "مدير النظام", "username": ADMIN_USER,
             "role": "مدير النظام", "role_key": "admin",
             "status": "active", "enabled": True, "last_login": None
-        }]
+        }] if current_role == "admin" else [])
         role_labels = {
             "admin": "مدير النظام", "sales": "موظف مبيعات",
             "support": "دعم فني", "accountant": "محاسب"
@@ -637,7 +638,8 @@ def dashboard_data(request: Request):
             "capabilities": {
                 "plans": "live", "subscribers": "live", "routers": "nas_registry",
                 "accounting_sessions": "live", "router_live_status": "requires_routeros_api",
-                "invoices": "live", "users": "live", "settings": "live"
+                "invoices": "live" if current_role in ("admin", "sales", "accountant") else "restricted",
+                "users": "live" if current_role == "admin" else "restricted", "settings": "live"
             }
         }
     except Exception:
