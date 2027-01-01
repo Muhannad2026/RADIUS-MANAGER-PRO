@@ -49,6 +49,7 @@ GRANT ALL PRIVILEGES ON radius.* TO '${DB_USER}'@'127.0.0.1';
 FLUSH PRIVILEGES;
 SQL
 mysql -uroot radius < "$APP_DIR/database/migrations/002_service_types_and_router_credentials.sql"
+mysql -uroot radius < "$APP_DIR/database/migrations/003_router_setup_mode.sql"
 "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
 freeradius -XC
 systemctl restart freeradius
