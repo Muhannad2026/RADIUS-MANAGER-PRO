@@ -287,6 +287,38 @@ def save_nas(nasname, shortname, secret, description="", nas_type="other"):
         c.close()
 
 
+def update_nas(nas_id, nasname, shortname, description="", nas_type="other", secret=None):
+    if not str(nasname).strip() or len(str(nasname)) > 128:
+        raise ValueError("invalid NAS address")
+    if not str(shortname).strip() or len(str(shortname)) > 64:
+        raise ValueError("invalid NAS name")
+    if secret is not None and (not secret or len(secret) > 60):
+        raise ValueError("RADIUS secret must be 1-60 characters")
+    c = connection()
+    try:
+        cur = c.cursor()
+        if secret is None:
+            cur.execute(
+                "UPDATE nas SET nasname=%s,shortname=%s,type=%s,description=%s WHERE id=%s",
+                (nasname.strip(), shortname.strip(), nas_type, (description or "")[:255], nas_id),
+            )
+        else:
+            cur.execute(
+                "UPDATE nas SET nasname=%s,shortname=%s,type=%s,description=%s,secret=%s WHERE id=%s",
+                (nasname.strip(), shortname.strip(), nas_type, (description or "")[:255], secret, nas_id),
+            )
+        if cur.rowcount == 0:
+            cur.execute("SELECT id FROM nas WHERE id=%s", (nas_id,))
+            if not cur.fetchone():
+                raise ValueError("NAS not found")
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
 def delete_nas(nas_id):
     c = connection()
     try:
