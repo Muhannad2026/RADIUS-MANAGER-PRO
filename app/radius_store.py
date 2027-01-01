@@ -412,8 +412,8 @@ def renew_subscriber(subscriber_id):
         row = cur.fetchone()
         if not row:
             raise ValueError("subscriber not found")
-        now = datetime.now()
         base = row["expires_at"]
+        now = datetime.now(base.tzinfo) if getattr(base, "tzinfo", None) is not None else datetime.now()
         if base < now:
             base = now
         new_expiry = base + __import__("datetime").timedelta(days=int(row["validity_days"]))
