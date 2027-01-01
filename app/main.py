@@ -189,7 +189,7 @@ def subscribers_page(request: Request):
         subscribers = radius_store.list_subscribers()
         options = "".join(f"<option value='{p['id']}'>{escape(p['name'])} — {escape(p['rate_limit'])}</option>" for p in plans)
         rows = "".join(
-            f"<tr><td>{s['id']}</td><td>{escape(s['username'])}</td><td>{escape(s['full_name'])}</td><td>{escape(s['plan_name'] or '-')}</td><td>{s['expires_at']}</td><td>{'فعال' if s['enabled'] else 'موقوف'}</td><td><form method='post' action='/subscribers/{s['id']}/delete'><button class='secondary'>حذف</button></form></td></tr>"
+            f"<tr><td>{s['id']}</td><td>{escape(s['username'])}</td><td>{escape(s['full_name'])}</td><td>{escape(s['plan_name'] or '-')}</td><td>{s['expires_at']}</td><td>{'فعال' if s['enabled'] else 'موقوف'}</td><td><form method='post' action='/subscribers/{s['id']}/renew' style='display:inline'><button type='submit'>تجديد</button></form> <form method='post' action='/subscribers/{s['id']}/toggle' style='display:inline'><button class='secondary' type='submit'>{'إيقاف' if s['enabled'] else 'تفعيل'}</button></form> <form method='post' action='/subscribers/{s['id']}/delete' style='display:inline' onsubmit="return confirm('هل تريد حذف المشترك نهائياً؟');"><button class='secondary' type='submit'>حذف</button></form></td></tr>"
             for s in subscribers
         ) or "<tr><td colspan='7'>لا يوجد مشتركون</td></tr>"
         body = f"""<section class="panel"><a href="/">الرئيسية</a><h1>إدارة المشتركين</h1>
@@ -199,7 +199,7 @@ def subscribers_page(request: Request):
 <label>الباقة</label><select name="plan_id" required>{options}</select>
 <label>تاريخ انتهاء الاشتراك</label><input name="expires_at" type="datetime-local" required>
 <button {'disabled' if not plans else ''}>إضافة مشترك</button></form>
-<table><tr><th>#</th><th>المستخدم</th><th>الاسم</th><th>الباقة</th><th>الانتهاء</th><th>الحالة</th><th>إجراء</th></tr>{rows}</table></section>"""
+<table><tr><th>#</th><th>المستخدم</th><th>الاسم</th><th>الباقة</th><th>الانتهاء</th><th>الحالة</th><th>إجراءات</th></tr>{rows}</table></section>"""
         return page(body, "إدارة المشتركين")
     except Exception:
         return page('<section class="panel"><h1>تعذر الاتصال بقاعدة RADIUS</h1><p>تحقق من إعدادات قاعدة البيانات.</p><a href="/">عودة</a></section>')
@@ -216,6 +216,32 @@ def create_subscriber(request: Request, username: str = Form(...), password: str
         radius_store.save_subscriber(username.strip(), password, full_name.strip(), plan_id, expiry)
     except Exception:
         return page('<section class="panel"><h1>تعذرت إضافة المشترك</h1><p>تحقق من البيانات، وتأكد من عدم تكرار اسم المستخدم وأن قاعدة البيانات جاهزة.</p><a href="/subscribers">عودة</a></section>')
+    return RedirectResponse("/subscribers", status_code=303)
+
+
+
+@app.post("/subscribers/{subscriber_id}/toggle")
+def toggle_subscriber(request: Request, subscriber_id: int):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        current = next((item for item in radius_store.list_subscribers() if item["id"] == subscriber_id), None)
+        if current is None:
+            raise ValueError("subscriber not found")
+        radius_store.set_subscriber_enabled(subscriber_id, not bool(current["enabled"]))
+    except Exception:
+        return page('<section class="panel"><h1>تعذر تغيير حالة المشترك</h1><a href="/subscribers">عودة</a></section>', "إدارة المشتركين")
+    return RedirectResponse("/subscribers", status_code=303)
+
+
+@app.post("/subscribers/{subscriber_id}/renew")
+def renew_subscriber(request: Request, subscriber_id: int):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        radius_store.renew_subscriber(subscriber_id)
+    except Exception:
+        return page('<section class="panel"><h1>تعذر تجديد الاشتراك</h1><p>تحقق من وجود المشترك والباقة وتسجيل Expiration في radcheck.</p><a href="/subscribers">عودة</a></section>', "إدارة المشتركين")
     return RedirectResponse("/subscribers", status_code=303)
 
 
