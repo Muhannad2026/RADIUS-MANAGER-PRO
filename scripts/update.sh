@@ -101,7 +101,7 @@ sleep 3
 systemctl restart radius-manager-pro
 cat > /etc/systemd/system/radius-manager-pro-expire.service <<EOF
 [Unit]
-Description=Disable expired RADIUS MANAGER PRO subscribers
+Description=Enforce subscriber expiry and data limits
 After=network.target mariadb.service freeradius.service
 
 [Service]
