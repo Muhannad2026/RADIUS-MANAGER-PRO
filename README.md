@@ -18,7 +18,7 @@ Arabic-first MikroTik and FreeRADIUS management platform.
 - FreeRADIUS SQL tables are used for authentication, authorization, accounting, and NAS registration.
 - RouterOS management uses the HTTPS REST API and requires valid TLS trust and a dedicated RouterOS account.
 - Live router status and session disconnection require a configured RouterOS REST connection.
-- The in-dashboard updater runs `scripts/update.sh` with root privileges and writes output to `/var/log/radius-manager-pro-update.log`.
+- The in-dashboard updater starts the privileged system update task through systemd. Detailed diagnostics are kept in `/var/log/radius-manager-pro-update.log` for server administrators; the dashboard displays only the progress percentage and current stage.
 
 ## Deployment branch
 
@@ -26,7 +26,7 @@ The installer and updater default to:
 
 `feature/pppoe-hotspot-real-integration`
 
-This can be overridden with `RMP_UPDATE_BRANCH`. The updater fetches the selected branch, installs Python requirements, applies migrations 002–005, validates FreeRADIUS configuration with `freeradius -XC`, and restarts FreeRADIUS and the web application.
+This can be overridden with `RMP_UPDATE_BRANCH`. The updater fetches the selected branch, creates and verifies a MariaDB backup before schema changes, applies migrations 002–007, installs Python requirements, validates FreeRADIUS configuration with `freeradius -XC`, restarts managed services, and checks the local dashboard health endpoint before recording the installed release.
 
 ## Install
 
@@ -40,7 +40,7 @@ The installer creates the protected environment file at `/etc/radius-manager-pro
 
 ## Update from the dashboard
 
-Sign in with an administrator account and use **تحديث النظام من GitHub**. Review the update log at:
+Sign in with an administrator account and use **تحديث النظام** in the general settings. The dashboard displays the update percentage and current stage. Server administrators can inspect detailed diagnostics at:
 
 `/var/log/radius-manager-pro-update.log`
 
