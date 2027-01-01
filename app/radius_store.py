@@ -505,10 +505,11 @@ def create_invoice(subscriber_id, amount, paid=0, method="غير محدد", note
         c.close()
 
 
-def record_invoice_payment(invoice_id, payment_amount):
-    payment_amount = float(payment_amount)
-    if payment_amount <= 0:
-        raise ValueError("payment must be positive")
+def record_invoice_payment(invoice_id, payment_amount=None):
+    if payment_amount is not None:
+        payment_amount = float(payment_amount)
+        if payment_amount <= 0:
+            raise ValueError("payment must be positive")
     c = connection()
     try:
         cur = c.cursor()
@@ -520,14 +521,17 @@ def record_invoice_payment(invoice_id, payment_amount):
         if not row:
             raise ValueError("invoice not found")
         remaining = float(row[0]) - float(row[1])
-        if payment_amount > remaining:
+        amount_to_pay = remaining if payment_amount is None else payment_amount
+        if amount_to_pay <= 0:
+            raise ValueError("invoice has no remaining balance")
+        if amount_to_pay > remaining:
             raise ValueError("payment exceeds invoice balance")
         cur.execute(
             "UPDATE rmp_invoices SET paid=paid+%s WHERE id=%s",
-            (payment_amount, int(invoice_id)),
+            (amount_to_pay, int(invoice_id)),
         )
         c.commit()
-        return remaining - payment_amount
+        return remaining - amount_to_pay
     except Exception:
         c.rollback()
         raise
