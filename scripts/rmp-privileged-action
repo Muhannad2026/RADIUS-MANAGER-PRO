@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+case "${1:-}" in
+  update)
+    exec /usr/bin/systemd-run --quiet --unit=radius-manager-pro-update --collect \
+      /bin/bash /opt/radius-manager-pro/scripts/update.sh
+    ;;
+  restart-freeradius)
+    exec /usr/bin/systemctl restart freeradius
+    ;;
+  *)
+    echo "Unsupported privileged action." >&2
+    exit 64
+    ;;
+esac
