@@ -1,4 +1,4 @@
-ALTER TABLE rmp_subscribers ADD COLUMN service_type ENUM('pppoe','hotspot') NOT NULL DEFAULT 'pppoe' AFTER enabled;
+ALTER TABLE rmp_subscribers ADD COLUMN IF NOT EXISTS service_type ENUM('pppoe','hotspot') NOT NULL DEFAULT 'pppoe' AFTER enabled;
 CREATE TABLE IF NOT EXISTS rmp_nas_management (
  nas_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
  rest_url VARCHAR(255) NOT NULL,
