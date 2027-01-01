@@ -930,10 +930,10 @@ async def api_create_plan(request: Request):
         plan_id = radius_store.save_plan(
             name=str(payload["name"]).strip(),
             rate_limit=str(payload.get("rate_limit") or f'{payload.get("download", "5M")}/{payload.get("upload", "2M")}').strip(),
-            validity_days=int(payload.get("validity_days", payload.get("duration", 30))),
+            validity_days=payload.get("validity_days", payload.get("duration", 30)),
             price=payload.get("price", 0),
             data_limit=str(payload.get("data_limit") or payload.get("dataLimit") or "غير محدود"),
-            devices=int(payload.get("devices", 1)),
+            devices=payload.get("devices", 1),
         )
         return JSONResponse({"ok": True, "id": plan_id}, status_code=201)
     except (KeyError, TypeError, ValueError) as exc:
@@ -954,10 +954,10 @@ async def api_update_plan(request: Request, plan_id: int):
             plan_id,
             str(payload["name"]).strip(),
             rate_limit,
-            int(payload.get("validity_days", payload.get("duration", 30))),
+            payload.get("validity_days", payload.get("duration", 30)),
             payload.get("price", 0),
             str(payload.get("data_limit") or payload.get("dataLimit") or "غير محدود"),
-            int(payload.get("devices", 1)),
+            payload.get("devices", 1),
         )
         return {"ok": True, "id": plan_id}
     except (KeyError, TypeError, ValueError) as exc:
