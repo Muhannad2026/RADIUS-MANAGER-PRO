@@ -32,7 +32,7 @@ def password_matches(candidate: str) -> bool:
 
 
 def page(body: str, title: str = "RADIUS MANAGER PRO") -> HTMLResponse:
-    admin_titles = {"لوحة التحكم", "إدارة الباقات", "إدارة المشتركين", "إدارة أجهزة MikroTik", "تحديث النظام", "جاري تحديث النظام", "الجلسات والاستهلاك"}
+    admin_titles = {"لوحة التحكم", "إدارة الباقات", "إدارة المشتركين", "تعديل المشترك", "إدارة أجهزة MikroTik", "تحديث النظام", "جاري تحديث النظام", "الجلسات والاستهلاك"}
     if title in admin_titles:
         links = [
             ("/", "لوحة التحكم", "⌂"),
@@ -41,7 +41,7 @@ def page(body: str, title: str = "RADIUS MANAGER PRO") -> HTMLResponse:
             ("/nas", "أجهزة MikroTik", "▣"),
             ("/sessions", "الجلسات والاستهلاك", "◷"),
         ]
-        active = {"/": "لوحة التحكم", "/subscribers": "إدارة المشتركين", "/plans": "إدارة الباقات", "/nas": "إدارة أجهزة MikroTik", "/sessions": "الجلسات والاستهلاك"}.get(
+        active = {"/": "لوحة التحكم", "/subscribers": "إدارة المشتركين", "/subscribers/edit": "تعديل المشترك", "/plans": "إدارة الباقات", "/nas": "إدارة أجهزة MikroTik", "/sessions": "الجلسات والاستهلاك"}.get(
             { "لوحة التحكم": "/", "إدارة المشتركين": "/subscribers", "إدارة الباقات": "/plans", "إدارة أجهزة MikroTik": "/nas", "الجلسات والاستهلاك": "/sessions" }.get(title, ""), ""
         )
         nav = "".join(
@@ -218,6 +218,47 @@ def create_subscriber(request: Request, username: str = Form(...), password: str
         return page('<section class="panel"><h1>تعذرت إضافة المشترك</h1><p>تحقق من البيانات، وتأكد من عدم تكرار اسم المستخدم وأن قاعدة البيانات جاهزة.</p><a href="/subscribers">عودة</a></section>')
     return RedirectResponse("/subscribers", status_code=303)
 
+
+
+@app.get("/subscribers/{subscriber_id}/edit", response_class=HTMLResponse)
+def edit_subscriber_page(request: Request, subscriber_id: int):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        subscriber = next((item for item in radius_store.list_subscribers() if item["id"] == subscriber_id), None)
+        if subscriber is None:
+            return page('<section class="panel"><h1>المشترك غير موجود</h1><a href="/subscribers">عودة</a></section>', "تعديل المشترك")
+        plans = radius_store.list_plans()
+        options = "".join(
+            f'<option value="{p["id"]}" {"selected" if p["id"] == subscriber["plan_id"] else ""}>{escape(p["name"])} — {escape(p["rate_limit"])}</option>'
+            for p in plans
+        )
+        expiry = subscriber["expires_at"].strftime("%Y-%m-%dT%H:%M") if hasattr(subscriber["expires_at"], "strftime") else str(subscriber["expires_at"]).replace(" ", "T")[:16]
+        body = f"""<section class="panel"><a href="/subscribers">العودة إلى المشتركين</a><h1>تعديل المشترك: {escape(subscriber["username"])}</h1>
+<form method="post" action="/subscribers/{subscriber_id}/edit">
+<label>اسم المستخدم</label><input value="{escape(subscriber["username"])}" disabled>
+<label>الاسم الكامل</label><input name="full_name" maxlength="120" value="{escape(subscriber["full_name"])}" required>
+<label>كلمة مرور جديدة (اتركها فارغة دون تغيير)</label><input name="password" type="password" minlength="8" autocomplete="new-password">
+<label>الباقة</label><select name="plan_id" required>{options}</select>
+<label>تاريخ انتهاء الاشتراك</label><input name="expires_at" type="datetime-local" value="{escape(expiry)}" required>
+<button type="submit">حفظ التعديلات</button></form></section>"""
+        return page(body, "تعديل المشترك")
+    except Exception:
+        return page('<section class="panel"><h1>تعذر تحميل بيانات المشترك</h1><a href="/subscribers">عودة</a></section>', "تعديل المشترك")
+
+
+@app.post("/subscribers/{subscriber_id}/edit")
+def edit_subscriber(request: Request, subscriber_id: int, full_name: str = Form(...), password: str = Form(""), plan_id: int = Form(...), expires_at: str = Form(...)):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        expiry = datetime.fromisoformat(expires_at)
+        if not full_name.strip() or len(full_name.strip()) > 120 or (password and len(password) < 8) or expiry <= datetime.now():
+            raise ValueError("invalid subscriber details")
+        radius_store.update_subscriber(subscriber_id, full_name.strip(), plan_id, expiry, password or None)
+    except Exception:
+        return page('<section class="panel"><h1>تعذر حفظ التعديلات</h1><p>تحقق من الاسم وكلمة المرور والباقة وتاريخ الانتهاء.</p><a href="/subscribers">عودة</a></section>', "تعديل المشترك")
+    return RedirectResponse("/subscribers", status_code=303)
 
 
 @app.post("/subscribers/{subscriber_id}/toggle")
