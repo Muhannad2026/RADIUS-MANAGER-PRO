@@ -25,6 +25,8 @@ jobs:
         run: bash -n scripts/update.sh
       - name: Check installer shell syntax
         run: bash -n install.sh
+      - name: Check privileged action helper syntax
+        run: bash -n scripts/rmp-privileged-action
       - name: Check dashboard integration JavaScript
         run: node --check app/static/dashboard-integration.js
       - name: Compile Python modules
