@@ -621,8 +621,8 @@ def dashboard_data(request: Request):
                 "plan_id": int(s["plan_id"]) if s.get("plan_id") is not None else None,
                 "packageId": int(s["plan_id"]) if s.get("plan_id") is not None else None,
                 "plan_name": s.get("plan_name") or "غير محدد",
-                "expires_at": iso(expiry), "endDate": iso(expiry),
-                "startDate": iso(s.get("created_at")),
+                "expires_at": iso(expiry), "endDate": iso(expiry).split(" ")[0] if expiry else None,
+                "startDate": iso(s.get("created_at")).split(" ")[0] if s.get("created_at") else "",
                 "enabled": enabled,
                 "status": "disabled" if not enabled else ("expired" if expired else "active"),
                 "online": username in active_usernames,
@@ -639,8 +639,12 @@ def dashboard_data(request: Request):
         router_rows = [{
             "id": int(r["id"]), "name": r["shortname"], "ip": r["nasname"],
             "configured": bool(r.get("rest_url")),
-            "status": "configured" if r.get("rest_url") else "unconfigured",
-            "api_username": r.get("api_username")
+            "status": "offline",
+            "model": "MikroTik",
+            "version": "—",
+            "api_username": r.get("api_username"),
+            "apiUser": r.get("api_username"),
+            "cpu": 0, "ram": 0, "uptime": "—"
         } for r in routers]
         session_rows = [{
             "id": int(s["radacctid"]), "username": s["username"],
