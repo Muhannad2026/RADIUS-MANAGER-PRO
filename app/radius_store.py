@@ -81,26 +81,47 @@ def list_subscribers():
     finally:
         c.close()
 
-def save_subscriber(username,password,full_name,plan_id,expires_at,service_type='pppoe'):
-    c=connection()
+def save_subscriber(username, password, full_name, plan_id, expires_at, service_type="pppoe",
+                    phone="", router_id=None, framed_ip="", mac_address=""):
+    if service_type not in ("pppoe", "hotspot"):
+        raise ValueError("invalid service type")
+    c = connection()
     try:
-        cur=c.cursor()
-        cur.execute("SELECT radius_group FROM rmp_plans WHERE id=%s",(plan_id,))
-        p=cur.fetchone()
-        if not p: raise ValueError("الباقة غير موجودة")
-        if service_type not in ('pppoe','hotspot'):
-            raise ValueError('invalid service type')
-        cur.execute("INSERT INTO rmp_subscribers(username,full_name,plan_id,expires_at,enabled,service_type) VALUES(%s,%s,%s,%s,1,%s)",(username,full_name,plan_id,expires_at,service_type))
-        cur.execute("INSERT INTO radcheck(username,attribute,op,value) VALUES(%s,'Cleartext-Password',':=',%s)",(username,password))
-        cur.execute("INSERT INTO radcheck(username,attribute,op,value) VALUES(%s,'Expiration',':=',%s)",(username,expires_at.strftime("%d %b %Y %H:%M:%S")))
-        cur.execute("INSERT INTO radusergroup(username,groupname,priority) VALUES(%s,%s,1)",(username,p[0]))
+        cur = c.cursor()
+        cur.execute("SELECT radius_group FROM rmp_plans WHERE id=%s", (plan_id,))
+        plan = cur.fetchone()
+        if not plan or not plan[0]:
+            raise ValueError("الباقة غير موجودة أو غير مهيأة")
+        cur.execute(
+            """INSERT INTO rmp_subscribers
+               (username,full_name,plan_id,expires_at,enabled,service_type,phone,router_id,framed_ip,mac_address)
+               VALUES(%s,%s,%s,%s,1,%s,%s,%s,%s,%s)""",
+            (username, full_name, plan_id, expires_at, service_type, phone or None,
+             router_id or None, framed_ip or None, mac_address or None),
+        )
+        cur.execute(
+            "INSERT INTO radcheck(username,attribute,op,value) VALUES(%s,'Cleartext-Password',':=',%s)",
+            (username, password),
+        )
+        cur.execute(
+            "INSERT INTO radcheck(username,attribute,op,value) VALUES(%s,'Expiration',':=',%s)",
+            (username, expires_at.strftime("%d %b %Y %H:%M:%S")),
+        )
+        cur.execute(
+            "INSERT INTO radusergroup(username,groupname,priority) VALUES(%s,%s,1)",
+            (username, plan[0]),
+        )
         c.commit()
-    except: c.rollback(); raise
-    finally: c.close()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
 
 
-def update_subscriber(subscriber_id, full_name, plan_id, expires_at, password=None, service_type="pppoe"):
-    """Update subscriber profile and synchronize service, plan, expiry and optional password."""
+def update_subscriber(subscriber_id, full_name, plan_id, expires_at, password=None,
+                      service_type="pppoe", phone="", router_id=None, framed_ip="", mac_address=""):
+    """Update subscriber profile and synchronize its FreeRADIUS credentials."""
     if service_type not in ("pppoe", "hotspot"):
         raise ValueError("invalid service type")
     c = connection()
@@ -116,8 +137,12 @@ def update_subscriber(subscriber_id, full_name, plan_id, expires_at, password=No
         if not plan or not plan[0]:
             raise ValueError("plan not found or not configured")
         cur.execute(
-            "UPDATE rmp_subscribers SET full_name=%s,plan_id=%s,expires_at=%s,service_type=%s WHERE id=%s",
-            (full_name, plan_id, expires_at, service_type, subscriber_id),
+            """UPDATE rmp_subscribers
+               SET full_name=%s,plan_id=%s,expires_at=%s,service_type=%s,
+                   phone=%s,router_id=%s,framed_ip=%s,mac_address=%s
+               WHERE id=%s""",
+            (full_name, plan_id, expires_at, service_type, phone or None,
+             router_id or None, framed_ip or None, mac_address or None, subscriber_id),
         )
         cur.execute(
             "DELETE FROM radcheck WHERE username=%s AND attribute='Expiration'",
