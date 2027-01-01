@@ -526,6 +526,7 @@
 
 
   let updatePollTimer = null;
+  let updatePollAttempts = 0;
 
   function mountUpdatePanel() {
     if (currentRole !== "admin") return;
@@ -579,7 +580,8 @@
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || "تعذر قراءة حالة التحديث");
       setDashboardUpdateView(data);
-      if (continuePolling && data.status === "running") {
+      if (continuePolling && (data.status === "running" || data.status === "unknown") && updatePollAttempts < 120) {
+        updatePollAttempts += 1;
         updatePollTimer = setTimeout(function () { refreshDashboardUpdateStatus(true); }, 2500);
       }
     } catch (error) {
@@ -594,6 +596,8 @@
     const log = document.getElementById("rmpGithubUpdateLog");
     if (!button || button.disabled) return;
     if (!confirm("سيتم جلب آخر تحديث من فرع المشروع وتطبيقه على خادم Ubuntu، وقد يعاد تشغيل خدمات RADIUS Manager وFreeRADIUS. هل تريد المتابعة؟")) return;
+    if (updatePollTimer) clearTimeout(updatePollTimer);
+    updatePollAttempts = 0;
     button.disabled = true;
     button.textContent = "جارٍ بدء التحديث…";
     if (state) state.textContent = "تم إرسال طلب التحديث إلى خادم Ubuntu…";
