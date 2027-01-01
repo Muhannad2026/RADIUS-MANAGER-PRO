@@ -88,6 +88,7 @@ mysql -uroot radius < "$APP_DIR/database/migrations/003_router_setup_mode.sql"
 mysql -uroot radius < "$APP_DIR/database/migrations/004_billing_and_dashboard_fields.sql"
 mysql -uroot radius < "$APP_DIR/database/migrations/005_admin_users_and_roles.sql"
 mysql -uroot radius < "$APP_DIR/database/migrations/006_enforce_subscriber_service_type.sql"
+mysql -uroot radius < "$APP_DIR/database/migrations/007_subscriber_data_usage.sql"
 progress 52 "تثبيت متطلبات النظام" running
 "$APP_DIR/.venv/bin/pip" install -r "$APP_DIR/requirements.txt"
 progress 72 "فحص إعدادات خدمة RADIUS" running
