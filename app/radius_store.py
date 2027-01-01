@@ -1,5 +1,6 @@
 import os
 from datetime import datetime
+from app.routeros import encrypt_password, decrypt_password
 import mysql.connector
 from mysql.connector import pooling
 
@@ -43,19 +44,21 @@ def list_subscribers():
     c=connection()
     try:
         cur=c.cursor(dictionary=True)
-        cur.execute("""SELECT s.id,s.username,s.full_name,s.plan_id,s.expires_at,s.enabled,p.name AS plan_name
+        cur.execute("""SELECT s.id,s.username,s.full_name,s.plan_id,s.expires_at,s.enabled,s.service_type,p.name AS plan_name
                        FROM rmp_subscribers s LEFT JOIN rmp_plans p ON p.id=s.plan_id ORDER BY s.id DESC""")
         return cur.fetchall()
     finally: c.close()
 
-def save_subscriber(username,password,full_name,plan_id,expires_at):
+def save_subscriber(username,password,full_name,plan_id,expires_at,service_type='pppoe'):
     c=connection()
     try:
         cur=c.cursor()
         cur.execute("SELECT radius_group FROM rmp_plans WHERE id=%s",(plan_id,))
         p=cur.fetchone()
         if not p: raise ValueError("الباقة غير موجودة")
-        cur.execute("INSERT INTO rmp_subscribers(username,full_name,plan_id,expires_at,enabled) VALUES(%s,%s,%s,%s,1)",(username,full_name,plan_id,expires_at))
+        if service_type not in ('pppoe','hotspot'):
+            raise ValueError('invalid service type')
+        cur.execute("INSERT INTO rmp_subscribers(username,full_name,plan_id,expires_at,enabled,service_type) VALUES(%s,%s,%s,%s,1,%s)",(username,full_name,plan_id,expires_at,service_type))
         cur.execute("INSERT INTO radcheck(username,attribute,op,value) VALUES(%s,'Cleartext-Password',':=',%s)",(username,password))
         cur.execute("INSERT INTO radcheck(username,attribute,op,value) VALUES(%s,'Expiration',':=',%s)",(username,expires_at.strftime("%d %b %Y %H:%M:%S")))
         cur.execute("INSERT INTO radusergroup(username,groupname,priority) VALUES(%s,%s,1)",(username,p[0]))
@@ -260,5 +263,46 @@ def renew_subscriber(subscriber_id):
     except Exception:
         c.rollback()
         raise
+    finally:
+        c.close()
+
+
+# Encrypted RouterOS REST credentials, separate from RADIUS shared secrets.
+def save_routeros_credentials(nas_id, rest_url, api_username, api_password):
+    from app.routeros import RouterOSClient
+    RouterOSClient(rest_url, api_username, api_password)
+    token = encrypt_password(api_password)
+    c = connection()
+    try:
+        cur = c.cursor()
+        cur.execute("INSERT INTO rmp_nas_management(nas_id,rest_url,api_username,encrypted_password) VALUES(%s,%s,%s,%s) ON DUPLICATE KEY UPDATE rest_url=VALUES(rest_url),api_username=VALUES(api_username),encrypted_password=VALUES(encrypted_password)", (nas_id, rest_url.rstrip('/'), api_username, token))
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def get_routeros_credentials(nas_id):
+    c = connection()
+    try:
+        cur = c.cursor(dictionary=True)
+        cur.execute("SELECT rest_url,api_username,encrypted_password FROM rmp_nas_management WHERE nas_id=%s", (nas_id,))
+        row = cur.fetchone()
+        if not row:
+            return None
+        row['api_password'] = decrypt_password(row.pop('encrypted_password'))
+        return row
+    finally:
+        c.close()
+
+
+def list_managed_routers():
+    c = connection()
+    try:
+        cur = c.cursor(dictionary=True)
+        cur.execute("SELECT n.id,n.nasname,n.shortname,m.rest_url,m.api_username FROM nas n LEFT JOIN rmp_nas_management m ON m.nas_id=n.id ORDER BY n.id DESC")
+        return cur.fetchall()
     finally:
         c.close()
