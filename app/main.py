@@ -1,3 +1,4 @@
+import bz2
 import hmac
 import logging
 import os
@@ -132,6 +133,16 @@ def service_state(service: str) -> str:
 def dashboard(request: Request):
     if not require_staff(request):
         return RedirectResponse("/login", status_code=303)
+    original_design = BASE_DIR / "app" / "static" / "dashboard.html.bz2"
+    if original_design.is_file():
+        try:
+            html = bz2.decompress(original_design.read_bytes()).decode("utf-8")
+            integration = '<script src="/static/dashboard-integration.js"></script>'
+            html = html.replace("</body>", integration + "\n</body>")
+            return HTMLResponse(html)
+        except Exception:
+            logger.exception("Could not load the original dashboard design")
+            raise HTTPException(status_code=500, detail="تعذر تحميل واجهة النظام الأصلية")
     freeradius = service_state("freeradius")
     mariadb = service_state("mariadb")
     return page(f"""<header><div><div class="brand">RADIUS MANAGER PRO</div><p>لوحة إدارة الشبكة والاشتراكات</p></div>
@@ -141,14 +152,22 @@ def dashboard(request: Request):
 <article class="card"><span>قاعدة بيانات MariaDB</span><strong>{mariadb}</strong></article>
 <article class="card"><span>حالة لوحة التحكم</span><strong class="ok">تعمل</strong></article></section>
 <section class="panel"><h2>إدارة النظام</h2><p><a href="/subscribers">إدارة المشتركين</a>　|　<a href="/plans">إدارة الباقات</a>　|　<a href="/nas">أجهزة MikroTik (NAS)</a></p><p>دعم HotSpot وPPPoE عبر FreeRADIUS.</p></section>
-<section class="panel"><h2>تحديث النظام</h2><p>تحقق من آخر نسخة منشورة في GitHub، ثم حدّث ملفات النظام واعتمادياته وأعد تشغيل الخدمات تلقائياً.</p><form method="post" action="/admin/update" onsubmit="return confirm('هل تريد بدء تحديث النظام من GitHub الآن؟');"><button type="submit">تحديث النظام من GitHub</button></form><p>يتم تسجيل نتيجة التحديث في /var/log/radius-manager-pro-update.log</p></section><section class="panel"><h2>الوحدات التالية</h2><ul><li>إدارة أجهزة MikroTik (NAS) والمفاتيح المشتركة</li><li>تعديل الحسابات وتجديد الاشتراكات</li><li>الجلسات والاستهلاك وفصل الجلسات المنتهية</li></ul></section>""", "لوحة التحكم")
-
+<section class="panel"><h2>تحديث النظام</h2><form method="post" action="/admin/update"><button type="submit">تحديث النظام من GitHub</button></form></section>""", "لوحة التحكم")
 
 @app.get("/static/style.css")
 def stylesheet():
     css = (BASE_DIR / "app" / "static" / "style.css").read_text(encoding="utf-8")
     from fastapi.responses import Response
     return Response(css, media_type="text/css")
+
+
+@app.get("/static/dashboard-integration.js")
+def dashboard_integration_script():
+    script_path = BASE_DIR / "app" / "static" / "dashboard-integration.js"
+    if not script_path.is_file():
+        raise HTTPException(status_code=404, detail="dashboard integration script not installed")
+    from fastapi.responses import Response
+    return Response(script_path.read_text(encoding="utf-8"), media_type="application/javascript; charset=utf-8")
 
 
 # MariaDB-backed management for subscriber accounts and speed plans.
