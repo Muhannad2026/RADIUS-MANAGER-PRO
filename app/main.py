@@ -426,3 +426,112 @@ def update_system(request: Request):
         detail = escape(str(exc))
         return page(f'<section class="panel"><h1>تعذر بدء التحديث</h1><p>{detail}</p><a href="/">عودة</a></section>', "تحديث النظام")
     return page('<section class="panel"><h1>تم بدء عملية التحديث</h1><p>يجري الآن جلب آخر نسخة من GitHub وتثبيت الاعتماديات وفحص إعداد FreeRADIUS ثم إعادة تشغيل الخدمات. قد تنقطع اللوحة لثوانٍ أثناء إعادة التشغيل.</p><p>يمكنك مراجعة السجل عبر الأمر: <code>tail -n 80 /var/log/radius-manager-pro-update.log</code></p><a href="/">العودة إلى اللوحة</a></section>', "جاري تحديث النظام")
+
+
+# RouterOS live management. Credentials are decrypted only inside this server process.
+from app.routeros import RouterOSClient, RouterOSError
+from fastapi import HTTPException
+
+
+@app.get("/routers", response_class=HTMLResponse)
+def routers_page(request: Request):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        routers = radius_store.list_managed_routers()
+        rows = []
+        for router in routers:
+            configured = bool(router.get("rest_url"))
+            rows.append(
+                "<tr><td>" + escape(str(router["shortname"])) + "</td><td>" +
+                escape(str(router["nasname"])) + "</td><td>" +
+                ("مهيأ" if configured else "غير مربوط") + "</td><td>" +
+                f'<form method="post" action="/routers/{router["id"]}/configure">' +
+                '<input name="rest_url" placeholder="https://192.0.2.1:443" required>' +
+                '<input name="api_username" placeholder="API username" required>' +
+                '<input name="api_password" type="password" placeholder="API password" required>' +
+                '<button>حفظ بيانات API</button></form>' +
+                (f'<form method="post" action="/routers/{router["id"]}/test"><button class="secondary">اختبار الاتصال</button></form>' if configured else '') +
+                "</td></tr>"
+            )
+        body = "<section class='panel'><a href='/'>الرئيسية</a><h1>إدارة الراوترات الفعلية</h1>" + \
+               "<p>استخدم حساب RouterOS مخصصاً بصلاحيات قراءة/إدارة محدودة، وفعّل REST عبر HTTPS فقط. لا تستخدم حساب admin الرئيسي.</p>" + \
+               "<table><tr><th>الجهاز</th><th>عنوان NAS</th><th>الحالة</th><th>الإعداد والاختبار</th></tr>" + \
+               ("".join(rows) or "<tr><td colspan='4'>أضف جهازاً أولاً من صفحة أجهزة MikroTik</td></tr>") + "</table></section>"
+        return page(body, "إدارة أجهزة MikroTik")
+    except Exception:
+        logger.exception("Failed to load RouterOS management page")
+        return page("<section class='panel'><h1>تعذر تحميل أجهزة الراوتر</h1></section>", "إدارة أجهزة MikroTik")
+
+
+@app.post("/routers/{nas_id}/configure")
+def configure_router(request: Request, nas_id: int, rest_url: str = Form(...),
+                     api_username: str = Form(...), api_password: str = Form(...)):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    if not api_username.strip() or len(api_username) > 64 or not api_password:
+        return page("<section class='panel'>بيانات API غير صحيحة. <a href='/routers'>عودة</a></section>", "إدارة أجهزة MikroTik")
+    try:
+        radius_store.save_routeros_credentials(nas_id, rest_url.strip(), api_username.strip(), api_password)
+    except Exception as exc:
+        logger.warning("RouterOS credential save failed for NAS %s: %s", nas_id, type(exc).__name__)
+        return page("<section class='panel'>تعذر حفظ بيانات الراوتر. تأكد من HTTPS وإعدادات قاعدة البيانات. <a href='/routers'>عودة</a></section>", "إدارة أجهزة MikroTik")
+    return RedirectResponse("/routers", status_code=303)
+
+
+@app.post("/routers/{nas_id}/test", response_class=HTMLResponse)
+def test_router(request: Request, nas_id: int):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        credentials = radius_store.get_routeros_credentials(nas_id)
+        if not credentials:
+            raise RouterOSError("لم يتم إعداد بيانات API لهذا الراوتر")
+        client = RouterOSClient(credentials["rest_url"], credentials["api_username"], credentials["api_password"])
+        snapshot = client.snapshot()
+        body = "<section class='panel'><h1>نجح الاتصال بالراوتر</h1><p>الجهاز: " + escape(str(snapshot["identity"])) + "</p><p>RouterOS: " + escape(str(snapshot["version"])) + "</p><p>مدة التشغيل: " + escape(str(snapshot["uptime"])) + "</p><p>CPU: " + escape(str(snapshot["cpu_load"])) + "%</p><p>جلسات PPPoE: " + str(snapshot["pppoe_active"]) + "</p><p>جلسات HotSpot: " + str(snapshot["hotspot_active"]) + "</p><a href='/routers'>عودة</a></section>"
+        return page(body, "اختبار اتصال MikroTik")
+    except Exception as exc:
+        logger.warning("RouterOS connection test failed for NAS %s: %s", nas_id, type(exc).__name__)
+        return page("<section class='panel'><h1>فشل الاتصال</h1><p>تحقق من HTTPS والمنفذ والشهادة وصلاحيات الحساب وقواعد الجدار الناري.</p><a href='/routers'>عودة</a></section>", "اختبار اتصال MikroTik")
+
+
+@app.get("/sessions/live", response_class=HTMLResponse)
+def live_sessions_page(request: Request):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    cards = []
+    try:
+        for router in radius_store.list_managed_routers():
+            credentials = radius_store.get_routeros_credentials(router["id"])
+            if not credentials:
+                continue
+            client = RouterOSClient(credentials["rest_url"], credentials["api_username"], credentials["api_password"])
+            for service, sessions in (("pppoe", client.ppp_active()), ("hotspot", client.hotspot_active())):
+                for session in sessions:
+                    item_id = str(session.get(".id", ""))
+                    username = escape(str(session.get("name", session.get("user", "—"))))
+                    address = escape(str(session.get("address", session.get("caller-id", "—"))))
+                    cards.append("<tr><td>" + escape(router["shortname"]) + "</td><td>" + ("PPPoE" if service == "pppoe" else "HotSpot") + "</td><td>" + username + "</td><td>" + address + "</td><td>" + escape(str(session.get("uptime", "—"))) + "</td><td>" +
+                        f'<form method="post" action="/sessions/live/disconnect"><input type="hidden" name="nas_id" value="{router["id"]}"><input type="hidden" name="service" value="{service}"><input type="hidden" name="item_id" value="{escape(item_id)}"><button class="secondary">فصل</button></form></td></tr>')
+        body = "<section class='panel'><h1>الجلسات الحية من MikroTik</h1><p>هذه الجلسات مقروءة مباشرة من الراوتر وليست من سجلات Accounting.</p><table><tr><th>الراوتر</th><th>الخدمة</th><th>المستخدم</th><th>العنوان</th><th>المدة</th><th>إجراء</th></tr>" + ("".join(cards) or "<tr><td colspan='6'>لا توجد جلسات أو لا توجد أجهزة مربوطة.</td></tr>") + "</table></section>"
+        return page(body, "الجلسات الحية")
+    except Exception:
+        logger.exception("Live RouterOS session query failed")
+        return page("<section class='panel'><h1>تعذر قراءة الجلسات الحية</h1><p>تحقق من اتصال الراوتر وصلاحيات API.</p><a href='/'>عودة</a></section>", "الجلسات الحية")
+
+
+@app.post("/sessions/live/disconnect")
+def disconnect_live_session(request: Request, nas_id: int, service: str = Form(...), item_id: str = Form(...)):
+    if not require_admin(request):
+        return RedirectResponse("/login", status_code=303)
+    try:
+        credentials = radius_store.get_routeros_credentials(nas_id)
+        if not credentials:
+            raise RouterOSError("الراوتر غير مربوط")
+        client = RouterOSClient(credentials["rest_url"], credentials["api_username"], credentials["api_password"])
+        client.disconnect(service, item_id)
+    except Exception as exc:
+        logger.warning("Live session disconnect failed for NAS %s: %s", nas_id, type(exc).__name__)
+        return page("<section class='panel'><h1>تعذر فصل الجلسة</h1><a href='/sessions/live'>عودة</a></section>", "الجلسات الحية")
+    return RedirectResponse("/sessions/live", status_code=303)
