@@ -32,11 +32,39 @@ def password_matches(candidate: str) -> bool:
 
 
 def page(body: str, title: str = "RADIUS MANAGER PRO") -> HTMLResponse:
+    admin_titles = {"لوحة التحكم", "إدارة الباقات", "إدارة المشتركين", "إدارة أجهزة MikroTik", "تحديث النظام", "جاري تحديث النظام"}
+    if title in admin_titles:
+        links = [
+            ("/", "لوحة التحكم", "⌂"),
+            ("/subscribers", "إدارة المشتركين", "♙"),
+            ("/plans", "الباقات والسرعات", "◈"),
+            ("/nas", "أجهزة MikroTik", "▣"),
+        ]
+        active = {"/": "لوحة التحكم", "/subscribers": "إدارة المشتركين", "/plans": "إدارة الباقات", "/nas": "إدارة أجهزة MikroTik"}.get(
+            { "لوحة التحكم": "/", "إدارة المشتركين": "/subscribers", "إدارة الباقات": "/plans", "إدارة أجهزة MikroTik": "/nas" }.get(title, ""), ""
+        )
+        nav = "".join(
+            f'<a class="nav-link{" active" if label == active else ""}" href="{href}"><span class="nav-icon" aria-hidden="true">{symbol}</span><span>{label}</span></a>'
+            for href, label, symbol in links
+        )
+        shell_start = f"""<button class="drawer-toggle" type="button" aria-label="فتح القائمة" aria-expanded="false" onclick="toggleDrawer()">☰</button>
+<div class="drawer-backdrop" id="drawerBackdrop" onclick="closeDrawer()"></div>
+<aside class="sidebar" id="sidebar"><div class="sidebar-brand"><span class="brand-mark">R</span><div><strong>RADIUS</strong><small>MANAGER PRO</small></div><button class="drawer-close" type="button" aria-label="إغلاق القائمة" onclick="closeDrawer()">×</button></div>
+<div class="sidebar-caption">القائمة الرئيسية</div><nav class="sidebar-nav">{nav}</nav>
+<div class="sidebar-bottom"><span class="online-dot"></span><span>لوحة الإدارة</span><form method="post" action="/logout"><button class="sidebar-logout" type="submit">تسجيل الخروج</button></form></div></aside>
+<div class="main-content">{body}</div>
+<script>
+function toggleDrawer(){{const s=document.getElementById('sidebar');const b=document.getElementById('drawerBackdrop');const open=!s.classList.contains('open');s.classList.toggle('open',open);b.classList.toggle('show',open);document.querySelector('.drawer-toggle').setAttribute('aria-expanded',String(open));}}
+function closeDrawer(){{document.getElementById('sidebar').classList.remove('open');document.getElementById('drawerBackdrop').classList.remove('show');document.querySelector('.drawer-toggle').setAttribute('aria-expanded','false');}}
+document.addEventListener('keydown',e=>{{if(e.key==='Escape')closeDrawer();}});
+</script>"""
+    else:
+        shell_start = body
     return HTMLResponse(f"""<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title}</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><main class="wrap">{body}</main></body></html>""")
+<body><main class="wrap{" app-shell" if title in admin_titles else ""}">{shell_start}</main></body></html>""")
 
 
 @app.get("/health")
