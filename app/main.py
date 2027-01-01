@@ -764,8 +764,25 @@ def api_renew_subscriber(request: Request, subscriber_id: int):
     if not require_admin(request):
         raise HTTPException(status_code=401, detail="authentication required")
     try:
+        subscriber = next(
+            (item for item in radius_store.list_subscribers() if int(item["id"]) == subscriber_id),
+            None,
+        )
+        if subscriber is None:
+            raise ValueError("subscriber not found")
         expiry = radius_store.renew_subscriber(subscriber_id)
-        return {"ok": True, "expires_at": expiry.isoformat(sep=" ")}
+        plan_price = float(subscriber.get("plan_price") or 0)
+        invoice_id = None
+        if plan_price > 0:
+            invoice_id = radius_store.create_invoice(
+                subscriber_id, plan_price, 0, "تجديد اشتراك - بانتظار الدفع"
+            )
+        return {
+            "ok": True,
+            "expires_at": expiry.isoformat(sep=" "),
+            "invoice_id": invoice_id,
+            "invoice_amount": plan_price,
+        }
     except Exception:
         logger.exception("Subscriber renewal API failed")
         raise HTTPException(status_code=400, detail="تعذر تجديد الاشتراك")
